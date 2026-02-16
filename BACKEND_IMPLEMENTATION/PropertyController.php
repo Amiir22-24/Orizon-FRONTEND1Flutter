@@ -1,0 +1,298 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Property;
+use App\Models\User;
+use App\Models\Notification;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
+
+class PropertyController extends Controller
+{
+    /**
+     * Lister les propriétés avec filtrage selon le type d'utilisateur
+     * 
+     * - Admin: voit toutes les propriétés
+     * - Owner/Agent: voit ses propriétés (tous statuts)
+     * - Client: voit SEULEMENT les propriétés validées
+     */
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        
+        if ($user->is_admin) {
+            $query = Property::with(['owner', 'agent'])
+                ->orderBy('created_at', 'desc');
+        } elseif ($user->is_owner || $user->is_agent) {
+            $query = Property::with(['owner', 'agent'])
+                ->where(function ($q) use ($user) {
+                    $q->where('owner_id', $user->id)
+                      ->orWhere('agent_id', $user->id);
+                })
+                ->orderBy('created_at', 'desc');
+        } else {
+            $query = Property::with(['owner', 'agent'])
+                ->where('status', 'validated')
+                ->where('is_available', true)
+                ->orderBy('created_at', 'desc');
+        }
+
+        if ($request->has('city') && $request->city) {
+            $query->where('city', 'like', '%' . $request->city . '%');
+        }
+        if ($request->has('property_type') && $request->property_type) {
+            $query->where('property_type', $request->property_type);
+        }
+        if ($request->has('operation_type') && $request->operation_type) {
+            $query->where('operation_type', $request->operation_type);
+        }
+        if ($request->has('min_price') && $request->min_price) {
+            $query->where('price', '>=', $request->min_price);
+        }
+        if ($request->has('max_price') && $request->max_price) {
+            $query->where('price', '<=', $request->max_price);
+        }
+
+        $properties = $query->paginate($request->per_page ?? 15);
+
+        return response()->json([
+            'success' => true,
+            'data' => $properties,
+        ]);
+    }
+
+    /**
+     * Afficher les détails d'une propriété
+     */
+    public function show($id)
+    {
+        $property = Property::with(['owner', 'agent'])->findOrFail($id);
+        
+        $user = request()->user();
+        
+        if ($property->status === 'rejected') {
+            if (!$user->is_admin && 
+                $property->owner_id !== $user->id && 
+                $property->agent_id !== $user->id) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Propriété non trouvée',
+                    'error_type' => 'not_found',
+                ], 404);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $property,
+        ]);
+    }
+
+    /**
+     * Créer une nouvelle propriété - VALIDATION AUTOMATIQUE
+     */
+    public function store(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'title' => 'required|string|max:255',
+            'description' => 'required|string',
+            'property_type' => 'required|in:apartment,house,villa,studio,bureau,land,commercial,garage',
+            'operation_type' => 'required|in:rent,sale,lease,reservation',
+            'price' => 'required|numeric|min:0',
+            'address' => 'required|string',
+            'city' => 'required|string',
+            'bedrooms' => 'sometimes|integer|min:0',
+            'bathrooms' => 'sometimes|integer|min:0',
+            'surface_area' => 'sometimes|numeric|min:0',
+            'amenities' => 'sometimes|array',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur de validation',
+                'errors' => $validator->errors(),
+                'error_type' => 'validation_error',
+            ], 422);
+        }
+
+        $validated = $validator->validated();
+
+        // Création avec status = 'validated' (VALIDATION AUTOMATIQUE)
+        $property = Property::create([
+            'title' => $validated['title'],
+            'description' => $validated['description'],
+            'property_type' => $validated['property_type'],
+            'operation_type' => $validated['operation_type'],
+            'price' => $validated['price'],
+            'currency' => 'XOF',
+            'condition' => $validated['condition'] ?? 'good',
+            'address' => $validated['address'],
+            'city' => $validated['city'],
+            'region' => $validated['region'] ?? '',
+            'neighborhood' => $validated['neighborhood'] ?? null,
+            'bedrooms' => $validated['bedrooms'] ?? 0,
+            'bathrooms' => $validated['bathrooms'] ?? 0,
+            'surface_area' => $validated['surface_area'] ?? 0,
+            'amenities' => $validated['amenities'] ?? [],
+            'owner_id' => $request->user()->id,
+            'owner_name' => $request->user()->name,
+            'agent_id' => $request->user()->is_agent ? $request->user()->id : null,
+            'status' => 'validated', // ⚡ VALIDATION AUTOMATIQUE
+            'was_auto_validated' => true,
+            'star_rating' => $this->calculateStarRating($validated),
+            'is_available' => true,
+        ]);
+
+        // NOTIFIER TOUS LES ADMINS
+        $admins = User::where('user_type', 'admin')->get();
+        foreach ($admins as $admin) {
+            Notification::create([
+                'user_id' => $admin->id,
+                'type' => 'new_property_created',
+                'title' => 'Nouvelle propriété créée',
+                'message' => "{$request->user()->name} a créé \"{$property->title}\"",
+                'data' => [
+                    'property_id' => $property->id,
+                    'property_title' => $property->title,
+                    'owner_name' => $request->user()->name,
+                ],
+                'action_route' => "/admin/properties/{$property->id}",
+                'is_read' => false,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Propriété créée et validée automatiquement',
+            'data' => $property->fresh()->load(['owner', 'agent']),
+        ], 201);
+    }
+
+    /**
+     * Modifier une propriété
+     */
+    public function update(Request $request, $id)
+    {
+        $property = Property::findOrFail($id);
+        $user = $request->user();
+
+        if (!$user->is_admin && 
+            $property->owner_id !== $user->id && 
+            $property->agent_id !== $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Non autorisé',
+                'error_type' => 'unauthorized',
+            ], 403);
+        }
+
+        $property->update($request->only([
+            'title', 'description', 'price', 'address', 'city',
+            'bedrooms', 'bathrooms', 'surface_area', 'amenities'
+        ]));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Propriété mise à jour',
+            'data' => $property->fresh(),
+        ]);
+    }
+
+    /**
+     * Supprimer une propriété
+     */
+    public function destroy(Request $request, $id)
+    {
+        $property = Property::findOrFail($id);
+        $user = $request->user();
+
+        if (!$user->is_admin && 
+            $property->owner_id !== $user->id && 
+            $property->agent_id !== $user->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Non autorisé',
+            ], 403);
+        }
+
+        if ($property->status === 'rejected') {
+            $property->delete();
+        } else {
+            $property->update([
+                'status' => 'rejected',
+                'rejection_reason' => 'Supprimée par le propriétaire',
+                'is_available' => false,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Propriété supprimée',
+        ]);
+    }
+
+    /**
+     * Rechercher des propriétés
+     */
+    public function search(Request $request)
+    {
+        $query = $request->get('q', '');
+        
+        $properties = Property::with(['owner', 'agent'])
+            ->where('status', 'validated')
+            ->where('is_available', true)
+            ->where(function ($q) use ($query) {
+                $q->where('title', 'like', '%' . $query . '%')
+                  ->orWhere('city', 'like', '%' . $query . '%');
+            })
+            ->paginate($request->per_page ?? 15);
+
+        return response()->json([
+            'success' => true,
+            'data' => $properties,
+        ]);
+    }
+
+    /**
+     * Calculer le nombre d'étoiles automatiquement
+     */
+    private function calculateStarRating(array $data): int
+    {
+        $score = 0;
+
+        $propertyTypeScores = [
+            'villa' => 20,
+            'house' => 15,
+            'apartment' => 10,
+            'duplex' => 12,
+            'studio' => 8,
+            'bureau' => 5,
+            'commercial' => 5,
+            'land' => 3,
+        ];
+        $score += $propertyTypeScores[$data['property_type'] ?? 'apartment'] ?? 10;
+
+        $premiumAmenities = ['pool', 'garage', 'air_conditioning', 'furnished', 'security', 'elevator'];
+        foreach ($data['amenities'] ?? [] as $amenity) {
+            $score += in_array($amenity, $premiumAmenities) ? 5 : 2;
+        }
+
+        $score += (int)($data['bedrooms'] ?? 0) * 5;
+        $score += (int)($data['bathrooms'] ?? 0) * 3;
+
+        $surface = (float)($data['surface_area'] ?? 0);
+        if ($surface >= 200) $score += 15;
+        elseif ($surface >= 100) $score += 10;
+        elseif ($surface >= 50) $score += 5;
+
+        if ($score >= 100) return 5;
+        if ($score >= 75) return 4;
+        if ($score >= 50) return 3;
+        if ($score >= 25) return 2;
+        return 1;
+    }
+}
+

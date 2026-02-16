@@ -1,0 +1,309 @@
+
+{
+  "analysis_date": "2026-01-27",
+  "project": "Orizon Mobile - Flutter",
+  "total_dart_files": 128,
+  "analysis_summary": {
+    "truly_unused": 1,
+    "orphaned_files": 13,
+    "services_unused": 0,
+    "providers_unused": 0,
+    "models_unused": 0,
+    "widgets_unused": 0
+  },
+  "unused_files": [
+    {
+      "id": 1,
+      "type": "widget",
+      "path": "lib/features/property/widgets/google_maps_location_picker.dart",
+      "name": "google_maps_location_picker.dart",
+      "status": "UNUSED",
+      "severity": "CRITICAL",
+      "reason": "Duplicate of google_maps_picker.dart - never imported",
+      "imports_count": 0,
+      "imported_by": [],
+      "impact": "LOW",
+      "recommendation": "DELETE_IMMEDIATELY",
+      "estimated_size_bytes": 8500,
+      "description": "Widget duplicate sans lien dans le projet. Un équivalent fonctionnel existe déjà."
+    }
+  ],
+  "orphaned_files": [
+    {
+      "id": 1,
+      "type": "screen",
+      "category": "admin",
+      "path": "lib/features/admin/screens/admin_activity_feed_screen.dart",
+      "name": "admin_activity_feed_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart, but file exists with code",
+      "imports_count": 1,
+      "imported_by": [
+        "lib/core/providers/activity_provider.dart"
+      ],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE",
+      "dependencies": ["activity_provider"]
+    },
+    {
+      "id": 2,
+      "type": "screen",
+      "category": "admin",
+      "path": "lib/features/admin/screens/admin_agents_screen.dart",
+      "name": "admin_agents_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 3,
+      "type": "screen",
+      "category": "admin",
+      "path": "lib/features/admin/screens/admin_owners_screen.dart",
+      "name": "admin_owners_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 4,
+      "type": "screen",
+      "category": "admin",
+      "path": "lib/features/admin/screens/admin_user_detail_screen.dart",
+      "name": "admin_user_detail_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart, but exists with code",
+      "imports_count": 1,
+      "imported_by": [
+        "lib/core/providers/activity_provider.dart"
+      ],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE",
+      "dependencies": ["activity_provider"]
+    },
+    {
+      "id": 5,
+      "type": "screen",
+      "category": "admin",
+      "path": "lib/features/admin/screens/admin_conversation_search_screen.dart",
+      "name": "admin_conversation_search_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 6,
+      "type": "screen",
+      "category": "owner",
+      "path": "lib/features/owner/screens/owner_agents_screen.dart",
+      "name": "owner_agents_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 7,
+      "type": "screen",
+      "category": "owner",
+      "path": "lib/features/owner/screens/owner_occupants_screen.dart",
+      "name": "owner_occupants_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 8,
+      "type": "screen",
+      "category": "owner",
+      "path": "lib/features/owner/screens/owner_transactions_screen.dart",
+      "name": "owner_transactions_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart, not accessible from owner dashboard",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 9,
+      "type": "screen",
+      "category": "owner",
+      "path": "lib/features/owner/screens/owner_chat_list_screen.dart",
+      "name": "owner_chat_list_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 10,
+      "type": "screen",
+      "category": "owner",
+      "path": "lib/features/owner/screens/owner_notifications_screen.dart",
+      "name": "owner_notifications_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 11,
+      "type": "screen",
+      "category": "agent",
+      "path": "lib/features/agent/screens/agent_chat_list_screen.dart",
+      "name": "agent_chat_list_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart, only accessed via internal navigation",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    },
+    {
+      "id": 12,
+      "type": "screen",
+      "category": "agent",
+      "path": "lib/features/agent/screens/agent_notifications_screen.dart",
+      "name": "agent_notifications_screen.dart",
+      "status": "ORPHANED",
+      "severity": "MEDIUM",
+      "reason": "No route in main.dart",
+      "imports_count": 0,
+      "imported_by": [],
+      "in_main_routes": false,
+      "impact": "MEDIUM",
+      "recommendation": "ADD_ROUTE_OR_DELETE"
+    }
+  ],
+  "service_status": {
+    "status": "ALL_USED",
+    "total_services": 18,
+    "unused_services": 0,
+    "description": "All 18 services are actively imported and used in providers or screens"
+  },
+  "provider_status": {
+    "status": "ALL_USED",
+    "total_providers": 12,
+    "unused_providers": 0,
+    "description": "All 12 providers are included in MultiProvider in main.dart"
+  },
+  "model_status": {
+    "status": "ALL_USED",
+    "total_models": 25,
+    "unused_models": 0,
+    "description": "All models are actively used across services, providers, or screens"
+  },
+  "potential_concerns": [
+    {
+      "file": "lib/core/services/notification_polling_service.dart",
+      "issue": "Self-referential imports only",
+      "severity": "LOW",
+      "description": "File exists but only references itself. No external imports found. May be auto-integrated.",
+      "status": "MONITOR"
+    },
+    {
+      "file": "lib/core/utils/property_mapper.dart",
+      "issue": "Possible unused utility",
+      "severity": "LOW",
+      "description": "Utility file created but usage pattern unclear. May be for future use.",
+      "status": "VERIFY"
+    }
+  ],
+  "cleanup_actions": {
+    "immediate": {
+      "priority": "HIGH",
+      "files": [
+        {
+          "path": "lib/features/property/widgets/google_maps_location_picker.dart",
+          "action": "DELETE",
+          "reason": "Duplicate with no imports"
+        }
+      ]
+    },
+    "urgent": {
+      "priority": "MEDIUM",
+      "description": "For each orphaned file, EITHER add route in main.dart OR delete",
+      "files": [
+        "admin_activity_feed_screen.dart",
+        "admin_agents_screen.dart",
+        "admin_owners_screen.dart",
+        "admin_user_detail_screen.dart",
+        "admin_conversation_search_screen.dart",
+        "owner_agents_screen.dart",
+        "owner_occupants_screen.dart",
+        "owner_transactions_screen.dart",
+        "owner_chat_list_screen.dart",
+        "owner_notifications_screen.dart",
+        "agent_chat_list_screen.dart",
+        "agent_notifications_screen.dart"
+      ]
+    },
+    "recommended": {
+      "priority": "LOW",
+      "files": [
+        {
+          "path": "lib/core/services/notification_polling_service.dart",
+          "action": "DOCUMENT",
+          "reason": "Unclear integration, needs documentation"
+        },
+        {
+          "path": "lib/core/utils/property_mapper.dart",
+          "action": "VERIFY_USAGE",
+          "reason": "Utility purpose unclear, may be for future use"
+        }
+      ]
+    }
+  },
+  "statistics": {
+    "total_files_analyzed": 128,
+    "files_in_main_routes": 87,
+    "files_with_imports": 126,
+    "truly_unused_files": 1,
+    "orphaned_files": 13,
+    "services_with_zero_usage": 0,
+    "providers_with_zero_usage": 0,
+    "reduction_potential": "11% (14 files)",
+    "estimated_lines_of_code_removable": 2500
+  }
+}

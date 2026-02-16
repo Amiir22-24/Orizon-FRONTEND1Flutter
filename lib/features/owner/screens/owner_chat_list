@@ -1,0 +1,241 @@
+// lib/features/owner/screens/owner_chat_list_screen.dart
+//
+// Discussions section for owners - Two tabs: Agents / Occupants
+// Shows conversations with agents and occupants for owner's properties
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../../../core/providers/chat_provider.dart';
+import '../../../core/providers/owner_provider.dart';
+import '../../../core/models/conversation.dart';
+import '../../chat/screens/chat_detail_screen.dart';
+
+class OwnerChatListScreen extends StatefulWidget {
+  const OwnerChatListScreen({super.key});
+
+  @override
+  State<OwnerChatListScreen> createState() => _OwnerChatListScreenState();
+}
+
+class _OwnerChatListScreenState extends State<OwnerChatListScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) { _loadAllData(); });
+  }
+
+  @override
+  void dispose() { _tabController.dispose(); super.dispose(); }
+
+  Future<void> _loadAllData() async {
+    final chatProvider = context.read<ChatProvider>();
+    final ownerProvider = context.read<OwnerProvider>();
+    await ownerProvider.fetchOwnerProperties();
+    await chatProvider.fetchConversations();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chatProvider = context.watch<ChatProvider>();
+    final ownerProvider = context.watch<OwnerProvider>();
+    final ownedPropertyIds = ownerProvider.ownerProperties.map((p) => p.id).toSet();
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF075E54),
+        foregroundColor: Colors.white,
+        title: const Text('Mes Discussions'),
+        actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _loadAllData)],
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          tabs: const [
+            Tab(text: 'Agents', icon: Icon(Icons.person_outline)),
+            Tab(text: 'Occupants', icon: Icon(Icons.people)),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildAgentDiscussions(chatProvider, ownedPropertyIds),
+          _buildOccupantDiscussions(chatProvider, ownedPropertyIds),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAgentDiscussions(ChatProvider chatProvider, Set<int> ownedPropertyIds) {
+    if (chatProvider.isLoading && chatProvider.conversations.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final conversations = chatProvider.conversations.where((c) => 
+      c.propertyId != null && ownedPropertyIds.contains(c.propertyId) && c.agentId != null
+    ).toList();
+
+    conversations.sort((a, b) {
+      final aTime = a.lastMessageAt ?? a.createdAt;
+      final bTime = b.lastMessageAt ?? b.createdAt;
+      return bTime.compareTo(aTime);
+    });
+
+    if (conversations.isEmpty) {
+      return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(Icons.person_outline, size: 64, color: Colors.grey[400]),
+        const SizedBox(height: 16),
+        const Text('Aucune discussion avec les agents', style: TextStyle(fontSize: 18, color: Colors.grey)),
+      ]));
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadAllData,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(8),
+        itemCount: conversations.length,
+        itemBuilder: (context, index) => _buildTile(conversations[index], isAgent: true),
+      ),
+    );
+  }
+
+  Widget _buildOccupantDiscussions(ChatProvider chatProvider, Set<int> ownedPropertyIds) {
+    if (chatProvider.isLoading && chatProvider.conversations.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    final conversations = chatProvider.conversations.where((c) => 
+      c.propertyId != null && ownedPropertyIds.contains(c.propertyId) && c.clientId != null
+    ).toList();
+
+    conversations.sort((a, b) {
+      final aTime = a.lastMessageAt ?? a.createdAt;
+      final bTime = b.lastMessageAt ?? b.createdAt;
+      return bTime.compareTo(aTime);
+    });
+
+    if (conversations.isEmpty) {
+      return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
+        const SizedBox(height: 16),
+        const Text('Aucune discussion avec les occupants', style: TextStyle(fontSize: 18, color: Colors.grey)),
+      ]));
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadAllData,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(8),
+        itemCount: conversations.length,
+        itemBuilder: (context, index) => _buildTile(conversations[index], isAgent: false),
+      ),
+    );
+  }
+
+  Widget _buildTile(Conversation conversation, {required bool isAgent}) {
+    final hasUnread = conversation.hasUnread;
+    final contactName = isAgent ? (conversation.agentName ?? 'Agent') : (conversation.clientName ?? 'Occupant');
+
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(context, MaterialPageRoute(
+            builder: (context) => ChatDetailScreen(conversation: conversation),
+          )).then((_) => _loadAllData());
+        },
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Container(
+                width: 50, height: 50,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: isAgent ? [const Color(0xFF2196F3), const Color(0xFF1976D2)] : [const Color(0xFFFF9800), const Color(0xFFF57C00)]),
+                  borderRadius: BorderRadius.circular(25),
+                ),
+                child: Center(child: Text(contactName.isNotEmpty ? contactName[0].toUpperCase() : (isAgent ? 'A' : 'O'),
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20))),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(child: Text(isAgent ? 'Agent $contactName' : contactName,
+                          style: TextStyle(fontWeight: hasUnread ? FontWeight.bold : FontWeight.w600, fontSize: 15),
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        if (conversation.lastMessageAt != null)
+                          Text(_formatTime(conversation.lastMessageAt!),
+                            style: TextStyle(fontSize: 12, color: Colors.grey[500])),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: (isAgent ? Colors.blue : Colors.orange).withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(isAgent ? 'Agent' : 'Occupant',
+                        style: TextStyle(fontSize: 11, color: isAgent ? Colors.blue : Colors.orange, fontWeight: FontWeight.w500)),
+                    ),
+                    const SizedBox(height: 4),
+                    if (conversation.property != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.home, size: 12, color: Colors.green),
+                            const SizedBox(width: 4),
+                            Flexible(child: Text(conversation.property!.title,
+                              style: const TextStyle(fontSize: 12, color: Colors.green),
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(child: Text(conversation.lastMessage ?? 'Pas de message',
+                          style: TextStyle(fontSize: 14, color: hasUnread ? Colors.black87 : Colors.grey[600],
+                            fontWeight: hasUnread ? FontWeight.w600 : FontWeight.normal),
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        if (hasUnread) Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                          child: Text('${conversation.unreadCount}',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatTime(DateTime time) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final messageDay = DateTime(time.year, time.month, time.day);
+    if (messageDay == today) return DateFormat('HH:mm').format(time);
+    if (messageDay == today.subtract(const Duration(days: 1))) return 'Hier';
+    return DateFormat('dd/MM').format(time);
+  }
+}

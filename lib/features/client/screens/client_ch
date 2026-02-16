@@ -1,0 +1,481 @@
+// lib/features/client/screens/client_chat_list_screen.dart
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../../../core/providers/chat_provider.dart';
+import '../../../core/models/conversation.dart';
+import '../../../core/models/chat_message.dart';
+import '../../chat/screens/chat_detail_screen.dart';
+
+class ClientChatListScreen extends StatefulWidget {
+  const ClientChatListScreen({super.key});
+
+  @override
+  State<ClientChatListScreen> createState() => _ClientChatListScreenState();
+}
+
+class _ClientChatListScreenState extends State<ClientChatListScreen> {
+  String? _selectedFilter;
+  final List<String> _filters = [
+    'all',
+    'agent',
+    'owner',
+    'admin',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadConversations();
+    });
+  }
+
+  Future<void> _loadConversations() async {
+    final chatProvider = context.read<ChatProvider>();
+    await chatProvider.fetchConversations();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final chatProvider = context.watch<ChatProvider>();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Mes Conversations'),
+        backgroundColor: Theme.of(context).primaryColor,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadConversations,
+          ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(50),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: _filters.map((filter) {
+                  final isSelected = _selectedFilter == filter || 
+                      (_selectedFilter == null && filter == 'all');
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(_getFilterLabel(filter)),
+                      selected: isSelected,
+                      onSelected: (selected) {
+                        setState(() {
+                          _selectedFilter = selected ? filter : null;
+                        });
+                      },
+                      selectedColor: Theme.of(context).primaryColor,
+                      checkmarkColor: Colors.white,
+                      labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : Colors.black,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ),
+      ),
+      body: Column(
+        children: [
+          // Stats
+          Container(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                _buildStatChip(
+                  icon: Icons.chat,
+                  label: 'Total',
+                  value: chatProvider.conversations.length.toString(),
+                  color: Colors.blue,
+                ),
+                const SizedBox(width: 12),
+                _buildStatChip(
+                  icon: Icons.mark_chat_unread,
+                  label: 'Non lues',
+                  value: chatProvider.totalUnreadCount.toString(),
+                  color: Colors.orange,
+                ),
+                const SizedBox(width: 12),
+                _buildStatChip(
+                  icon: Icons.people,
+                  label: 'Interlocuteurs',
+                  value: chatProvider.conversations.length.toString(),
+                  color: Colors.purple,
+                ),
+              ],
+            ),
+          ),
+          // Conversations List
+          Expanded(
+            child: _buildConversationsList(chatProvider),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _getFilterLabel(String filter) {
+    switch (filter) {
+      case 'agent':
+        return 'Agents';
+      case 'owner':
+        return 'Propriétaires';
+      case 'admin':
+        return 'Admin';
+      default:
+        return 'Toutes';
+    }
+  }
+
+  Widget _buildStatChip({
+    required IconData icon,
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1 * 255),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3 * 255)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Text(
+            '$value ',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
+          Text(
+            label,
+            style: TextStyle(fontSize: 12, color: color.withValues(alpha: 0.8 * 255)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConversationsList(ChatProvider chatProvider) {
+    if (chatProvider.isLoading && chatProvider.conversations.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    List<Conversation> filteredConversations = chatProvider.conversations;
+    
+    if (_selectedFilter != null) {
+      filteredConversations = chatProvider.conversations.where((c) {
+        if (_selectedFilter == 'agent') return c.agentName != null;
+        if (_selectedFilter == 'owner') return c.clientName != null; // Owner appears as client in some contexts
+        if (_selectedFilter == 'admin') return c.adminId != null;
+        return true;
+      }).toList();
+    }
+
+    if (filteredConversations.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.chat_bubble_outline, size: 64, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text(
+              'Aucune conversation',
+              style: TextStyle(fontSize: 18, color: Colors.grey),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Commencez une conversation avec un agent',
+              style: TextStyle(fontSize: 14, color: Colors.grey),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Group by date
+    final groupedConversations = <String, List<Conversation>>{};
+    for (final conversation in filteredConversations) {
+      final dateKey = conversation.lastMessageAt != null
+          ? DateFormat('yyyy-MM-dd').format(conversation.lastMessageAt!)
+          : 'N/A';
+      if (!groupedConversations.containsKey(dateKey)) {
+        groupedConversations[dateKey] = [];
+      }
+      groupedConversations[dateKey]!.add(conversation);
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadConversations,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: groupedConversations.length,
+        itemBuilder: (context, index) {
+          final date = groupedConversations.keys.elementAt(index);
+          final conversations = groupedConversations[date]!;
+          
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _formatDate(date),
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey,
+                  ),
+                ),
+              ),
+              ...conversations.map((conversation) => ClientChatCard(
+                conversation: conversation,
+                onTap: () => _openChat(conversation),
+              )),
+              const SizedBox(height: 16),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void _openChat(Conversation conversation) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatDetailScreen(
+          conversation: conversation,
+        ),
+      ),
+    );
+  }
+
+  String _formatDate(String dateStr) {
+    try {
+      final date = DateTime.parse(dateStr);
+      final now = DateTime.now();
+      
+      if (DateFormat('yyyy-MM-dd').format(date) == DateFormat('yyyy-MM-dd').format(now)) {
+        return 'Aujourd\'hui';
+      }
+      
+      final yesterday = now.subtract(const Duration(days: 1));
+      if (DateFormat('yyyy-MM-dd').format(date) == DateFormat('yyyy-MM-dd').format(yesterday)) {
+        return 'Hier';
+      }
+      
+      return DateFormat('EEEE d MMMM yyyy', 'fr').format(date);
+    } catch (e) {
+      return dateStr;
+    }
+  }
+}
+
+class ClientChatCard extends StatelessWidget {
+  final Conversation conversation;
+  final VoidCallback onTap;
+
+  const ClientChatCard({
+    super.key,
+    required this.conversation,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasUnread = (conversation.unreadCount ?? 0) > 0;
+    
+    // Determine who we're talking to
+    final String contactName;
+    final Color avatarColor;
+    final IconData contactIcon;
+    
+    if (conversation.agentName != null) {
+      contactName = conversation.agentName!;
+      avatarColor = Colors.blue;
+      contactIcon = Icons.person;
+    } else if (conversation.adminId != null) {
+      contactName = 'Support Admin';
+      avatarColor = Colors.purple;
+      contactIcon = Icons.support_agent;
+    } else {
+      contactName = conversation.clientName ?? 'Contact';
+      avatarColor = Colors.orange;
+      contactIcon = Icons.person;
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              // Avatar with role indicator
+              Stack(
+                children: [
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: avatarColor.withValues(alpha: 0.1 * 255),
+                      borderRadius: BorderRadius.circular(25),
+                    ),
+                    child: Center(
+                      child: Icon(contactIcon, color: avatarColor, size: 24),
+                    ),
+                  ),
+                  if (conversation.agentName != null)
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: Colors.blue,
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                        child: const Icon(Icons.work, color: Colors.white, size: 10),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              // Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            contactName,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: hasUnread ? FontWeight.bold : FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (conversation.lastMessageAt != null)
+                          Text(
+                            _formatTime(conversation.lastMessageAt!),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    // Property info
+                    if (conversation.property != null)
+                      Row(
+                        children: [
+                          const Icon(Icons.home, size: 12, color: Colors.grey),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              conversation.property?.title ?? '',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 4),
+                    // Last message
+                    Row(
+                      children: [
+                        if (hasUnread)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: const BoxDecoration(
+                              color: Colors.blue,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        if (hasUnread) const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            conversation.lastMessage ?? 'Aucun message',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: hasUnread ? Colors.black : Colors.grey,
+                              fontWeight: hasUnread ? FontWeight.w500 : FontWeight.normal,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              // Unread count badge
+              if (hasUnread)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.blue,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${conversation.unreadCount}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatTime(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+    
+    if (difference.inMinutes < 60) {
+      return '${difference.inMinutes}min';
+    } else if (difference.inHours < 24) {
+      return DateFormat('HH:mm').format(dateTime);
+    } else if (difference.inDays < 7) {
+      return DateFormat('EEE', 'fr').format(dateTime);
+    } else {
+      return DateFormat('dd/MM', 'fr').format(dateTime);
+    }
+  }
+}
