@@ -63,7 +63,7 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> login(String email, String password) async {
+  Future<bool> login(String email, String password, [String? matricule]) async {
     _isLoading = true;
     _errorMessage = null;
     _errorType = null;
@@ -72,7 +72,7 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _authService.login(email, password);
+      final result = await _authService.login(email, password, matricule);
 
       if (result['success']) {
         _user = result['user'];

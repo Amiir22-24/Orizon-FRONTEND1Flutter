@@ -8,6 +8,14 @@ import '../models/monthly_growth.dart';
 import 'package:image_picker/image_picker.dart';
 
 class AdminService {
+  Future<Map<String, dynamic>> createAgent(Map<String, dynamic> data) async {
+    try {
+      final response = await ApiService.post('/admin/agents', data: data);
+      return response.data;
+    } catch (e) {
+      throw Exception('Erreur création agent: $e');
+    }
+  }
   Future<Map<String, dynamic>> getDashboard() async {
     try {
       final response = await ApiService.get('/admin/dashboard');

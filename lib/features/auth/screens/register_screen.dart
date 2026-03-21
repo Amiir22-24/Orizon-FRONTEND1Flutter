@@ -370,10 +370,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       value: 'owner',
                       child: Text('Propriétaire'),
                     ),
-                    DropdownMenuItem(
-                      value: 'agent',
-                      child: Text('Agent immobilier'),
-                    ),
                   ],
                   onChanged: (value) {
                     setState(() {

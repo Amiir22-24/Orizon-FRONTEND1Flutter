@@ -10,6 +10,8 @@ class AdminProvider with ChangeNotifier {
   final AdminService _adminService = AdminService();
   final TransactionService _transactionService = TransactionService();
 
+  bool _isCreatingAgent = false;
+
   Map<String, dynamic> _dashboard = {};
   // NOTE: Après l'auto-validation des propriétés (Janvier 2025),
   // les propriétés n'ont plus besoin de validation Admin
@@ -163,6 +165,21 @@ class AdminProvider with ChangeNotifier {
       _errorMessage = e.toString();
     } finally {
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  bool get isCreatingAgent => _isCreatingAgent;
+
+  Future<bool> createAgent(Map<String, dynamic> agentData) async {
+    _isCreatingAgent = true;
+    notifyListeners();
+
+    try {
+      final result = await _adminService.createAgent(agentData);
+      return result['success'] ?? false;
+    } finally {
+      _isCreatingAgent = false;
       notifyListeners();
     }
   }

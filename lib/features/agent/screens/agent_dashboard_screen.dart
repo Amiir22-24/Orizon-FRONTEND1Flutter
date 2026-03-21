@@ -89,6 +89,45 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
                             ),
                             const SizedBox(height: 8),
                             const Text('Voici un apercu de votre activite', style: TextStyle(color: Colors.grey)),
+                            if (user?.agentProfile?.registrationNumber != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.blue[50],
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: Colors.blue, width: 1),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.badge, color: Colors.blue, size: 20),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text('Votre Matricule Agent:', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  Text(
+                                    user!.agentProfile?.registrationNumber ?? 'Non défini',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.blue,
+                                    ),
+                                  ),
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(Icons.copy, color: Colors.blue),
+                                      onPressed: () {
+                                        // Copy to clipboard
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

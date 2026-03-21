@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/providers/admin_provider.dart';
+import '../../../core/services/api_service.dart';
 
 class AdminOwnersScreen extends StatefulWidget {
   const AdminOwnersScreen({super.key});
@@ -14,12 +15,109 @@ class _AdminOwnersScreenState extends State<AdminOwnersScreen> {
   final TextEditingController _rejectReasonController = TextEditingController();
   int _pendingRejectId = 0;
 
+  final TextEditingController _createFirstNameController = TextEditingController();
+  final TextEditingController _createLastNameController = TextEditingController();
+  final TextEditingController _createEmailController = TextEditingController();
+  final TextEditingController _createPhoneController = TextEditingController();
+  final TextEditingController _createPasswordController = TextEditingController();
+  final TextEditingController _createOwnerTypeController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AdminProvider>().fetchPendingOwners();
     });
+  }
+
+  Future<void> _showCreateOwnerDialog() async {
+    _createFirstNameController.clear();
+    _createLastNameController.clear();
+    _createEmailController.clear();
+    _createPhoneController.clear();
+    _createPasswordController.clear();
+    _createOwnerTypeController.text = 'individual';
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Créer Nouveau Propriétaire'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _createFirstNameController,
+                decoration: const InputDecoration(labelText: 'Prénom'),
+              ),
+              TextFormField(
+                controller: _createLastNameController,
+                decoration: const InputDecoration(labelText: 'Nom'),
+              ),
+              TextFormField(
+                controller: _createEmailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+              ),
+              TextFormField(
+                controller: _createPhoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Téléphone'),
+              ),
+              TextFormField(
+                controller: _createPasswordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Mot de passe (min 8)'),
+              ),
+              TextFormField(
+                controller: _createOwnerTypeController,
+                decoration: const InputDecoration(labelText: 'Type (individual/company)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: _createOwner,
+            child: const Text('Créer Propriétaire'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createOwner() async {
+    Navigator.pop(context);
+
+    final data = {
+      'first_name': _createFirstNameController.text.trim(),
+      'last_name': _createLastNameController.text.trim(),
+      'email': _createEmailController.text.trim(),
+      'phone': _createPhoneController.text.trim(),
+      'password': _createPasswordController.text,
+      'owner_type': _createOwnerTypeController.text.trim(),
+    };
+
+    try {
+      final response = await ApiService.post('/admin/owners', data: data);
+      final responseData = response.data;
+      if (responseData['success'] == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Propriétaire créé! Matricule envoyé par email.')),
+        );
+        context.read<AdminProvider>().fetchPendingOwners();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Erreur: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -32,6 +130,21 @@ class _AdminOwnersScreenState extends State<AdminOwnersScreen> {
       ),
       body: Consumer<AdminProvider>(
         builder: (context, adminProvider, _) {
+          final fab = FloatingActionButton.extended(
+            onPressed: _showCreateOwnerDialog,
+            backgroundColor: Theme.of(context).primaryColor,
+            foregroundColor: Colors.white,
+            icon: const Icon(Icons.person_add),
+            label: const Text('Créer Propriétaire'),
+            tooltip: 'Ajouter un nouveau propriétaire',
+          );
+
+          if (adminProvider.isLoading) {
+            return Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+              floatingActionButton: fab,
+            );
+          }
           // Error banner
           if (adminProvider.errorMessage != null && adminProvider.errorMessage!.isNotEmpty) {
             WidgetsBinding.instance.addPostFrameCallback((_) {

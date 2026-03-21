@@ -11,6 +11,12 @@ class AdminAgentsScreen extends StatefulWidget {
 
 class _AdminAgentsScreenState extends State<AdminAgentsScreen> {
   final TextEditingController _rejectReasonController = TextEditingController();
+  final TextEditingController _createEmailController = TextEditingController();
+  final TextEditingController _createFirstNameController = TextEditingController();
+  final TextEditingController _createLastNameController = TextEditingController();
+  final TextEditingController _createPhoneController = TextEditingController();
+  final TextEditingController _createPasswordController = TextEditingController();
+  final TextEditingController _createCommissionController = TextEditingController();
   int _pendingRejectId = 0;
 
   @override
@@ -21,11 +27,93 @@ class _AdminAgentsScreenState extends State<AdminAgentsScreen> {
     });
   }
 
+  Future<void> _showCreateAgentDialog() async {
+    _createEmailController.clear();
+    _createFirstNameController.clear();
+    _createLastNameController.clear();
+    _createPhoneController.clear();
+    _createPasswordController.clear();
+    _createCommissionController.text = '10.0';
+
+    return showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Créer Nouvel Agent'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _createFirstNameController,
+                decoration: const InputDecoration(labelText: 'Prénom'),
+              ),
+              TextFormField(
+                controller: _createLastNameController,
+                decoration: const InputDecoration(labelText: 'Nom'),
+              ),
+              TextFormField(
+                controller: _createEmailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(labelText: 'Email'),
+              ),
+              TextFormField(
+                controller: _createPhoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Téléphone'),
+              ),
+              TextFormField(
+                controller: _createPasswordController,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Mot de passe (min 8)'),
+              ),
+              TextFormField(
+                controller: _createCommissionController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Commission % (défaut 10)'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: _createAgent,
+            child: const Text('Créer Agent'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createAgent() async {
+    final adminProvider = context.read<AdminProvider>();
+    Navigator.pop(context); // Close dialog
+
+    final data = {
+      'first_name': _createFirstNameController.text.trim(),
+      'last_name': _createLastNameController.text.trim(),
+      'email': _createEmailController.text.trim(),
+      'phone': _createPhoneController.text.trim(),
+      'password': _createPasswordController.text,
+      'commission_rate': double.tryParse(_createCommissionController.text) ?? 10.0,
+    };
+
+    final success = await adminProvider.createAgent(data);
+    if (success && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Agent créé! Matricule envoyé par email.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Agents en Attente'),
+        title: const Text('Gestion Agents'),
         backgroundColor: Theme.of(context).primaryColor,
         foregroundColor: Colors.white,
       ),

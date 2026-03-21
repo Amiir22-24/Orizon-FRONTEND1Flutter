@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 class AuthController extends Controller
@@ -33,7 +34,7 @@ class AuthController extends Controller
         $credentials = $request->only('email', 'password');
 
         // Check user status before attempting login
-        $user = User::where('email', $request->email)->first();
+        $user = User::with('agentProfile')->where('email', $request->email)->first();
         
         if (!$user) {
             return response()->json([
@@ -41,6 +42,19 @@ class AuthController extends Controller
                 'message' => 'Email non trouvé dans notre système',
                 'error_type' => 'email_not_found',
             ], 401);
+        }
+
+        // Vérification matricule pour agents
+        if ($user->user_type === 'agent') {
+            $inputMatricule = $request->input('matricule');
+            if (!$inputMatricule || empty($user->agentProfile) || $inputMatricule !== $user->agentProfile->registration_number) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Matricule agent incorrect',
+                    'error_type' => 'invalid_matricule',
+                    'help' => 'Vérifiez votre matricule (AGT-YYYY-XXXXXX) envoyé par email.',
+                ], 401);
+            }
         }
 
         // Check if user is validated (except admins)
@@ -70,6 +84,7 @@ class AuthController extends Controller
         if ($token) {
             $user = Auth::user();
             
+            // Envoyer email de confirmation de connexion
             return response()->json([
                 'success' => true,
                 'message' => 'Connexion réussie',
@@ -125,7 +140,18 @@ class AuthController extends Controller
         // Determine status based on user type
         // Agents and Owners are AUTO-VALIDATED upon registration
         $userType = $request->user_type;
-        $status = 'validated'; // Default for agents and owners
+        
+        // BLOQUER self-register agents - admin only
+        if ($userType === 'agent') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Les agents doivent être créés par l\'administrateur.',
+                'error_type' => 'agent_registration_disabled',
+                'suggestion' => 'Contactez l\'admin pour création de compte agent.',
+            ], 403);
+        }
+        
+        $status = 'validated'; // Default for owners
         
         // Regular users still need validation (optional - set to 'pending' if needed)
         if ($userType === 'user') {
@@ -144,18 +170,23 @@ class AuthController extends Controller
             'is_active' => true,
         ]);
 
+        $matricule = null;
+        $registrationNumber = null;
+
         // Generate matricule for owners
         if ($userType === 'owner') {
             $year = date('Y');
             $sequence = str_pad(User::whereYear('created_at', $year)->count(), 6, '0', STR_PAD_LEFT);
-            $user->update(['matricule' => "PROP-$year-$sequence"]);
+            $matricule = "PROP-$year-$sequence";
+            $user->update(['matricule' => $matricule]);
         }
 
         // Generate registration number for agents
         if ($userType === 'agent') {
             $year = date('Y');
             $sequence = str_pad(User::whereYear('created_at', $year)->count(), 6, '0', STR_PAD_LEFT);
-            $user->update(['registration_number' => "AGT-$year-$sequence"]);
+            $registrationNumber = "AGT-$year-$sequence";
+            $user->update(['registration_number' => $registrationNumber]);
         }
 
         // Add owner-specific fields if applicable
@@ -169,9 +200,24 @@ class AuthController extends Controller
         // Add agent-specific fields if applicable
         if ($userType === 'agent') {
             $user->agentProfile()->create([
-                'registration_number' => $user->registration_number,
+                'registration_number' => $registrationNumber,
                 'commission_rate' => 10.0, // Default commission rate
             ]);
+        }
+
+        // Send email with matricule for owners
+        if ($userType === 'owner' && $matricule) {
+            $this->sendOwnerRegistrationEmail($user, $matricule);
+        }
+
+        // Send email with registration number for agents
+        if ($userType === 'agent' && $registrationNumber) {
+            $this->sendAgentRegistrationEmail($user, $registrationNumber);
+        }
+
+        // Send confirmation email for regular users
+        if ($userType === 'user') {
+            $this->sendUserConfirmationEmail($user);
         }
 
         // Generate JWT token
@@ -195,6 +241,146 @@ class AuthController extends Controller
                 'auto_validated' => in_array($userType, ['agent', 'owner']),
             ],
         ], 201);
+    }
+
+    /**
+     * Send registration email to owner with matricule
+     */
+    private function sendOwnerRegistrationEmail(User $user, string $matricule)
+    {
+        try {
+            $subject = 'Votre matricule de propriétaire - ' . config('app.name', 'Ori');
+            
+            $body = "
+            <html>
+            <body style='font-family: Arial, sans-serif; padding: 20px;'>
+                <h2 style='color: #1E88E5;'>Bienvenue sur " . config('app.name', 'Ori') . "!</h2>
+                
+                <p>Bonjour <strong>{$user->first_name} {$user->last_name}</strong>,</p>
+                
+                <p>Votre inscription en tant que propriétaire a été réussie. Votre compte est immédiatement actif et vous pouvez vous connecter dès maintenant.</p>
+                
+                <div style='background-color: #FFF3E0; border: 2px solid #FF9800; border-radius: 10px; padding: 20px; margin: 20px 0; text-align: center;'>
+                    <h3 style='color: #E65100; margin: 0;'>Votre matricule de propriétaire</h3>
+                    <p style='font-size: 32px; font-weight: bold; color: #FF9800; margin: 10px 0;'>{$matricule}</p>
+                    <p style='color: #666; font-size: 12px;'>Conservez ce matricule, il vous sera demandé lors de la création de vos biens immobiliers.</p>
+                </div>
+                
+                <h3>Comment utiliser votre matricule:</h3>
+                <ul>
+                    <li>Lors de la création d'une propriété, vous devrez fournir ce matricule</li>
+                    <li>Ce numéro identifie de manière unique votre entreprise ou vous-même en tant que propriétaire</li>
+                    <li>Conservez-le en lieu sûr</li>
+                </ul>
+                
+                <p>Vous pouvez maintenant vous connecter et commencer à gérer vos propriétés.</p>
+                
+                <p>Cordialement,<br>L'équipe " . config('app.name', 'Ori') . "</p>
+            </body>
+            </html>
+            ";
+
+            Mail::html($user->email, $subject, $body);
+        } catch (\Exception $e) {
+            // Log error but don't fail the registration
+            \Log::error('Failed to send owner registration email: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Send registration email to agent with registration number
+     */
+    private function sendAgentRegistrationEmail(User $user, string $registrationNumber)
+    {
+        try {
+            $subject = 'Votre numéro d\'enregistrement - ' . config('app.name', 'Ori');
+            
+            $body = "
+            <html>
+            <body style='font-family: Arial, sans-serif; padding: 20px;'>
+                <h2 style='color: #1E88E5;'>Bienvenue sur " . config('app.name', 'Ori') . "!</h2>
+                
+                <p>Bonjour <strong>{$user->first_name} {$user->last_name}</strong>,</p>
+                
+                <p>Votre inscription en tant qu'agent immobilier a été réussie. Votre compte est immédiatement actif et vous pouvez vous connecter dès maintenant.</p>
+                
+                <div style='background-color: #E3F2FD; border: 2px solid #2196F3; border-radius: 10px; padding: 20px; margin: 20px 0; text-align: center;'>
+                    <h3 style='color: #1565C0; margin: 0;'>Votre numéro d'enregistrement</h3>
+                    <p style='font-size: 32px; font-weight: bold; color: #2196F3; margin: 10px 0;'>{$registrationNumber}</p>
+                </div>
+                
+                <p>Vous pouvez maintenant vous connecter et commencer à travailler en tant qu'agent immobilier.</p>
+                
+                <p>Cordialement,<br>L'équipe " . config('app.name', 'Ori') . "</p>
+            </body>
+            </html>
+            ";
+
+            Mail::html($user->email, $subject, $body);
+        } catch (\Exception $e) {
+            // Log error but don't fail the registration
+            \Log::error('Failed to send agent registration email: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Send confirmation email for regular users (pending validation)
+     */
+    /**
+     * Email confirmation connexion (privé)
+     */
+    private function sendLoginConfirmationEmail(User $user)
+    {
+        try {
+            $subject = 'Connexion confirmée - ' . config('app.name', 'Ori');
+            $body = "
+            <h2 style='color: #1E88E5;'>Connexion réussie!</h2>
+            <p>Bonjour <strong>{$user->first_name} {$user->last_name}</strong>,</p>
+            <p>Vous venez de vous connecter à votre compte.</p>
+            <p>Date: " . now()->format('d/m/Y H:i') . "</p>
+            <p>IP: {$_SERVER['REMOTE_ADDR']}</p>
+            ";
+            Mail::html($user->email, $subject, $body);
+        } catch (\Exception $e) {
+            \Log::error('Email confirmation login échoué: ' . $e->getMessage());
+        }
+    }
+
+    private function sendUserConfirmationEmail(User $user)
+    {
+        try {
+            $subject = 'Confirmation d\'inscription - ' . config('app.name', 'Ori');
+            
+            $body = "
+            <html>
+            <body style='font-family: Arial, sans-serif; padding: 20px;'>
+                <h2 style='color: #1E88E5;'>Bienvenue sur " . config('app.name', 'Ori') . "!</h2>
+                
+                <p>Bonjour <strong>{$user->first_name} {$user->last_name}</strong>,</p>
+                
+                <p>Votre inscription a été enregistrée avec succès. Votre compte est en attente de validation par l'administrateur.</p>
+                
+                <div style='background-color: #FFF3E0; border: 2px solid #FF9800; border-radius: 10px; padding: 20px; margin: 20px 0;'>
+                    <h3 style='color: #E65100; margin: 0;'>Prochaines étapes</h3>
+                    <ul style='color: #666;'>
+                        <li>Notre équipe va examiner votre demande</li>
+                        <li>Vous recevrez une notification dès que votre compte sera validé</li>
+                        <li>Une fois validé, vous pourrez vous connecter et accéder à tous nos services</li>
+                    </ul>
+                </div>
+                
+                <p>Nous vous remercions de votre patience et de votre confiance.</p>
+                
+                <p>Cordialement,<br>L'équipe " . config('app.name', 'Ori') . "</p>
+            </body>
+            </html>
+            ";
+
+            Mail::html($user->email, $subject, $body);
+        } catch (\Exception $e) {
+            // Log error but don't fail the registration
+            \Log::error('Failed to send user confirmation email: ' . $e->getMessage());
+        }
     }
 
     /**
@@ -393,34 +579,4 @@ class AuthController extends Controller
             'message' => 'Un email de réinitialisation a été envoyé à votre adresse email.',
         ]);
     }
-
-    /**
-     * Reset password with token
-     */
-    public function resetPassword(Request $request)
-    {
-        $validator = Validator::make($request->all(), [
-            'token' => 'required|string',
-            'password' => 'required|string|min:8|confirmed',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Validation échouée',
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        // In a real application, you would:
-        // 1. Validate the reset token
-        // 2. Find the user associated with the token
-        // 3. Update the user's password
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Mot de passe réinitialisé avec succès',
-        ]);
-    }
 }
-

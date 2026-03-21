@@ -38,12 +38,11 @@ class AuthService {
   final StorageService _storage = StorageService();
 
   // Login
-  Future<Map<String, dynamic>> login(String email, String password) async {
+  Future<Map<String, dynamic>> login(String email, String password, [String? matricule]) async {
     try {
-      final response = await ApiService.post('/auth/login', data: {
-        'email': email,
-        'password': password,
-      });
+      final data = {'email': email, 'password': password};
+      if (matricule != null) data['matricule'] = matricule;
+      final response = await ApiService.post('/auth/login', data: data);
 
       if (response.statusCode == 200) {
         final data = response.data;

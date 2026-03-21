@@ -20,12 +20,14 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _matriculeController = TextEditingController();
   bool _obscurePassword = true;
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _matriculeController.dispose();
     super.dispose();
   }
 
@@ -36,6 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final success = await authProvider.login(
       _emailController.text.trim(),
       _passwordController.text,
+      _matriculeController.text.trim().isNotEmpty ? _matriculeController.text.trim() : null,
     );
 
     if (!mounted) return;
@@ -259,6 +262,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (!value.contains('@')) {
                       return 'Email invalide';
                     }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                
+                // Matricule Agent (optionnel, requis backend pour agents)
+                TextFormField(
+                  controller: _matriculeController,
+                  decoration: const InputDecoration(
+                    labelText: 'Matricule Agent (AGT-YYYY-XXXXXX)',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                    hintText: 'Requis seulement pour les agents',
+                  ),
+                  validator: (value) {
+                    // Optionnel côté frontend, backend gère
                     return null;
                   },
                 ),

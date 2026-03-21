@@ -106,7 +106,8 @@ class PropertyController extends Controller
             'bedrooms' => 'sometimes|integer|min:0',
             'bathrooms' => 'sometimes|integer|min:0',
             'surface_area' => 'sometimes|numeric|min:0',
-            'amenities' => 'sometimes|array',
+'amenities' => 'sometimes|array',
+            'owner_matricule' => 'nullable|string',
         ]);
 
         if ($validator->fails()) {
@@ -119,6 +120,30 @@ class PropertyController extends Controller
         }
 
         $validated = $validator->validated();
+
+        $user = $request->user();
+        $owner_id = $user->id;
+        $owner_name = $user->name;
+
+        if (!empty($validated['owner_matricule'])) {
+            $owner = User::where('matricule', $validated['owner_matricule'])->first();
+            if (!$owner) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Matricule propriétaire non trouvé',
+                    'error_type' => 'owner_not_found',
+                ], 422);
+            }
+            if (!$user->is_admin && $user->user_type !== 'agent') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Non autorisé à utiliser ce matricule propriétaire',
+                    'error_type' => 'unauthorized_owner',
+                ], 403);
+            }
+            $owner_id = $owner->id;
+            $owner_name = $owner->name;
+        }
 
         // Création avec status = 'validated' (VALIDATION AUTOMATIQUE)
         $property = Property::create([
@@ -136,10 +161,10 @@ class PropertyController extends Controller
             'bedrooms' => $validated['bedrooms'] ?? 0,
             'bathrooms' => $validated['bathrooms'] ?? 0,
             'surface_area' => $validated['surface_area'] ?? 0,
-            'amenities' => $validated['amenities'] ?? [],
-            'owner_id' => $request->user()->id,
-            'owner_name' => $request->user()->name,
-            'agent_id' => $request->user()->is_agent ? $request->user()->id : null,
+'amenities' => $validated['amenities'] ?? [],
+            'owner_id' => $owner_id,
+            'owner_name' => $owner_name,
+            'agent_id' => $user->is_agent ? $user->id : null,
             'status' => 'validated', // ⚡ VALIDATION AUTOMATIQUE
             'was_auto_validated' => true,
             'star_rating' => $this->calculateStarRating($validated),
