@@ -35,6 +35,9 @@ class Property extends Model
         'rejected_by_admin_id',
         'status',
         'is_featured',
+        'is_available',
+        'star_rating',
+        'was_auto_validated',
         'images',
         'amenities',
     ];

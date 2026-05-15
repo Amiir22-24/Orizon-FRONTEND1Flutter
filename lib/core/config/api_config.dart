@@ -2,13 +2,15 @@
 class ApiConfig {
   // Configuration pour différents environnements
   static const environments = {
-'development': 'http://localhost:8000/api',
-    'emulator': 'http://10.0.2.2:8000/api/v1',
-    'production': 'https://your-production-api.com/api/v1',
+    'development': 'http://localhost:8000/api',
+    // Ton tunnel ngrok pour les tests locaux rapides
+    'emulator': 'https://taste-matchbook-gutless.ngrok-free.dev/api',
+    // Ton URL Render officielle (sans oublier le /api à la fin)
+    'production': 'https://ori-immo.onrender.com/api',
   };
 
-  // Environnement actuel (changez selon vos besoins)
-  static const currentEnvironment = 'development';
+  // Bascule ici sur 'production' pour tester ton app en conditions réelles
+  static const currentEnvironment = 'production';
 
   static String get baseUrl => environments[currentEnvironment]!;
 }

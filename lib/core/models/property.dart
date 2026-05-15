@@ -37,13 +37,20 @@ String _parseMainPhotoUrl(Map<String, dynamic> json) {
   try {
     final photosList = json['photos'] as List?;
     if (photosList != null && photosList.isNotEmpty) {
-      // Find main photo
-      final mainPhoto = photosList.firstWhere(
-        (p) => p != null && p is Map<String, dynamic> && p['is_main'] == true,
-        orElse: () => photosList[0],
-      );
-      if (mainPhoto != null && mainPhoto is Map<String, dynamic> && mainPhoto['photo_url'] != null) {
-        return mainPhoto['photo_url'] as String;
+      final firstPhoto = photosList.first;
+      
+      // Handle direct String URL (New Backend format)
+      if (firstPhoto is String) {
+        return firstPhoto;
+      }
+      
+      // Handle Map structure (Old/Alternative format)
+      if (firstPhoto is Map<String, dynamic>) {
+        final mainPhoto = photosList.firstWhere(
+          (p) => p != null && p is Map<String, dynamic> && p['is_main'] == true,
+          orElse: () => firstPhoto,
+        );
+        return mainPhoto['photo_url'] as String? ?? mainPhoto['url'] as String? ?? '';
       }
     }
   } catch (e) {
@@ -59,8 +66,14 @@ List<String> _parsePhotos(Map<String, dynamic> json) {
     final photosList = json['photos'] as List?;
     if (photosList != null) {
       return photosList
-          .where((p) => p != null && p is Map<String, dynamic> && p['photo_url'] != null)
-          .map((p) => p['photo_url'] as String)
+          .map((p) {
+            if (p is String) return p;
+            if (p is Map<String, dynamic>) {
+              return p['photo_url'] as String? ?? p['url'] as String? ?? '';
+            }
+            return '';
+          })
+          .where((url) => url.isNotEmpty)
           .toList();
     }
   } catch (e) {
@@ -102,6 +115,8 @@ class Property {
   final List<String> amenities;
   final int ownerId;
   final String? ownerName;
+  final String? ownerFirstName;
+  final String? ownerLastName;
   final String? ownerPhone;
   final String? ownerMatricule; // Matricule du propriétaire
   final int? agentId; // Agent who created/managed this property
@@ -111,6 +126,11 @@ class Property {
   final String status; // pending, approved, rejected, etc.
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  
+  // Auto-validation fields
+  final double? qualityScore;
+  final String? qualityLabel;
+  final bool wasAutoValidated;
   
   // Occupation fields
   final bool isOccupied;
@@ -146,15 +166,20 @@ class Property {
     required this.amenities,
     required this.ownerId,
     this.ownerName,
+    this.ownerFirstName,
+    this.ownerLastName,
     this.ownerPhone,
     this.ownerMatricule,
     this.agentId,
     this.agentName,
     this.isAvailable = true,
     this.isFeatured = false,
-    this.status = 'pending',
+    this.status = 'approved',
     this.createdAt,
     this.updatedAt,
+    this.qualityScore,
+    this.qualityLabel,
+    this.wasAutoValidated = false,
     this.isOccupied = false,
     this.occupiedByUserId,
     this.occupiedByUserName,
@@ -164,7 +189,7 @@ class Property {
 
   factory Property.fromJson(Map<String, dynamic> json) {
     return Property(
-      id: json['id'] ?? 0,
+      id: _toInt(json['id']),
       title: json['title'] ?? '',
       description: json['description'] ?? '',
       catalogType: json['catalog_type'] ?? 'residential',
@@ -188,21 +213,29 @@ class Property {
       mainPhotoUrl: _parseMainPhotoUrl(json),
       photos: _parsePhotos(json),
       amenities: List<String>.from(json['amenities'] ?? []),
-      ownerId: json['owner_id'] ?? 0,
-      ownerName: json['owner_name'],
-      ownerPhone: json['owner_phone'],
-      ownerMatricule: json['owner_matricule'],
-      agentId: json['agent_id'] != null ? _toInt(json['agent_id']) : null,
+      ownerId: _toInt(json['owner_id'] ?? (json['owner'] != null ? json['owner']['id'] : 0)),
+      ownerName: json['owner_name'] ?? (json['owner'] != null ? '${json['owner']['first_name'] ?? ''} ${json['owner']['last_name'] ?? ''}'.trim() : null),
+      ownerFirstName: json['owner_first_name'] ?? (json['owner'] != null ? json['owner']['first_name'] : null),
+      ownerLastName: json['owner_last_name'] ?? (json['owner'] != null ? json['owner']['last_name'] : null),
+      ownerPhone: json['owner_phone'] ?? (json['owner'] != null ? json['owner']['phone'] : null),
+      ownerMatricule: json['owner_matricule'] ?? (json['owner'] != null ? json['owner']['matricule'] : null),
+      agentId: json['agent_id'] != null 
+          ? _toInt(json['agent_id']) 
+          : (json['agent'] != null ? _toInt(json['agent']['id']) : null),
       agentName: json['agent_name'],
       isAvailable: json['is_available'] ?? true,
       isFeatured: json['is_featured'] ?? false,
-      status: json['status'] ?? 'pending',
+      status: json['status'] ?? 'approved',
       createdAt: json['created_at'] != null 
           ? DateTime.tryParse(json['created_at']) 
           : null,
       updatedAt: json['updated_at'] != null 
           ? DateTime.tryParse(json['updated_at']) 
           : null,
+      // Auto-validation fields
+      qualityScore: json['quality_score'] != null ? _toDouble(json['quality_score']) : null,
+      qualityLabel: json['quality_label'],
+      wasAutoValidated: json['was_auto_validated'] ?? false,
       // Occupation fields
       isOccupied: json['is_occupied'] ?? false,
       occupiedByUserId: json['occupied_by_user_id'] != null ? _toInt(json['occupied_by_user_id']) : null,
@@ -249,6 +282,10 @@ class Property {
       'status': status,
       'created_at': createdAt?.toIso8601String(),
       'updated_at': updatedAt?.toIso8601String(),
+      // Auto-validation fields
+      'quality_score': qualityScore,
+      'quality_label': qualityLabel,
+      'was_auto_validated': wasAutoValidated,
       // Occupation fields
       'is_occupied': isOccupied,
       'occupied_by_user_id': occupiedByUserId,

@@ -1,13 +1,10 @@
-// lib/core/providers/auth_provider.dart
 import 'package:flutter/material.dart';
-import '../models/user.dart';
 import '../services/auth_service.dart';
-import '../services/storage_service.dart';
-import '../utils/error_types.dart';
+import '../services/notification_polling_service.dart';
+import '../models/user.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
-  final StorageService _storage = StorageService();
 
   User? _user;
   bool _isLoading = false;
@@ -23,45 +20,20 @@ class AuthProvider with ChangeNotifier {
   String? get hint => _hint;
   String? get suggestion => _suggestion;
   bool get isAuthenticated => _user != null;
-  
-  /// Vérifie si l'erreur actuelle bloque la connexion
-  bool get errorBlocksLogin {
-    if (_errorType == null) return false;
-    return AuthErrorTypes.blocksLogin(_errorType!);
-  }
-  
-  /// Retourne le message d'erreur formaté avec hint et suggestion
-  String get formattedErrorMessage {
-    return ErrorHandler.formatErrorMessage(
-      message: _errorMessage ?? 'Une erreur est survenue',
-      hint: _hint,
-      suggestion: _suggestion,
-    );
-  }
+
+  // ================= INIT =================
 
   Future<void> init() async {
     _isLoading = true;
     notifyListeners();
 
-    try {
-      _user = await _storage.getUser();
-      
-      if (_user != null) {
-        // Vérifier si le token est toujours valide
-        final currentUser = await _authService.getCurrentUser();
-        if (currentUser != null) {
-          _user = currentUser;
-        } else {
-          _user = null;
-        }
-      }
-    } catch (e) {
-      _user = null;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
+    // TODO: récupérer token si stocké localement
+
+    _isLoading = false;
+    notifyListeners();
   }
+
+  // ================= LOGIN =================
 
   Future<bool> login(String email, String password, [String? matricule]) async {
     _isLoading = true;
@@ -76,121 +48,59 @@ class AuthProvider with ChangeNotifier {
 
       if (result['success']) {
         _user = result['user'];
-        _isLoading = false;
-        notifyListeners();
-        return true;
+
+        // ✅ DÉMARRER POLLING APRÈS LOGIN
+        NotificationPollingService().startPolling();
+
+      } else {
+        _errorMessage = result['message'];
+        _errorType = result['error_type'];
+        _hint = result['hint'];
+        _suggestion = result['suggestion'];
       }
 
-      _errorMessage = result['message'];
-      _errorType = result['error_type'];
-      _hint = result['hint'];
-      _suggestion = result['suggestion'];
-      _isLoading = false;
-      notifyListeners();
-      return false;
     } catch (e) {
       _errorMessage = e.toString();
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
+
+    return _user != null;
   }
+
+  // ================= REGISTER =================
 
   Future<bool> register(Map<String, dynamic> data) async {
     _isLoading = true;
-    _errorMessage = null;
-    _errorType = null;
-    _hint = null;
-    _suggestion = null;
     notifyListeners();
 
     try {
       final result = await _authService.register(data);
-
-      if (result['success']) {
-        _user = result['user'];
-        _isLoading = false;
-        notifyListeners();
-        return true;
-      }
-
-      _errorMessage = result['message'];
-      _errorType = result['error_type'];
-      _hint = result['hint'];
-      _suggestion = result['suggestion'];
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      return result['success'] ?? false;
     } catch (e) {
       _errorMessage = e.toString();
-      _isLoading = false;
-      notifyListeners();
       return false;
-    }
-  }
-
-  Future<void> logout() async {
-    _isLoading = true;
-    notifyListeners();
-
-    try {
-      await _authService.logout();
-      _user = null;
-    } catch (e) {
-      // Ignore errors
     } finally {
       _isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> refreshUser() async {
-    try {
-      final currentUser = await _authService.getCurrentUser();
-      if (currentUser != null) {
-        _user = currentUser;
-        notifyListeners();
-      }
-    } catch (e) {
-      // Ignore errors
-    }
-  }
-
-  void clearError() {
-    _errorMessage = null;
-    notifyListeners();
-  }
+  // ================= PASSWORD =================
 
   Future<bool> forgotPassword(String email) async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      final result = await _authService.forgotPassword(email);
-
-      if (result['success']) {
-        _isLoading = false;
-        notifyListeners();
-        return true;
-      }
-
+    final result = await _authService.forgotPassword(email);
+    if (!result['success']) {
       _errorMessage = result['message'];
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      _isLoading = false;
-      notifyListeners();
-      return false;
     }
+    return result['success'];
   }
 
   Future<bool> resetPassword({
+    required String email,
     required String token,
-    required String password,
-    required String passwordConfirmation,
+    required String password
   }) async {
     _isLoading = true;
     _errorMessage = null;
@@ -198,75 +108,42 @@ class AuthProvider with ChangeNotifier {
 
     try {
       final result = await _authService.resetPassword(
+        email: email,
         token: token,
         password: password,
-        passwordConfirmation: passwordConfirmation,
       );
 
-      if (result['success']) {
-        _isLoading = false;
-        notifyListeners();
-        return true;
+      if (!result['success']) {
+        _errorMessage = result['message'];
       }
 
-      _errorMessage = result['message'];
-      _isLoading = false;
-      notifyListeners();
-      return false;
+      return result['success'];
+
     } catch (e) {
       _errorMessage = e.toString();
+      return false;
+
+    } finally {
       _isLoading = false;
       notifyListeners();
-      return false;
     }
   }
 
-  Future<bool> changePassword({
-    required String currentPassword,
-    required String newPassword,
-    required String newPasswordConfirmation,
-  }) async {
-    _isLoading = true;
-    _errorMessage = null;
+  // ================= LOGOUT =================
+
+  Future<void> logout() async {
+    await _authService.logout();
+
+    // ✅ STOP polling
+    NotificationPollingService().stopPolling();
+
+    _user = null;
     notifyListeners();
-
-    try {
-      final result = await _authService.changePassword(
-        currentPassword: currentPassword,
-        newPassword: newPassword,
-        newPasswordConfirmation: newPasswordConfirmation,
-      );
-
-      if (result['success']) {
-        _isLoading = false;
-        notifyListeners();
-        return true;
-      }
-
-      _errorMessage = result['message'];
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
   }
 
-  Future<bool> refreshToken() async {
-    try {
-      final result = await _authService.refreshToken();
-      if (result['success']) {
-        final token = result['token'];
-        await _storage.saveToken(token);
-        return true;
-      }
-      return false;
-    } catch (e) {
-      return false;
-    }
+  // ================= REFRESH =================
+
+  void refreshUser() {
+    notifyListeners();
   }
 }
-

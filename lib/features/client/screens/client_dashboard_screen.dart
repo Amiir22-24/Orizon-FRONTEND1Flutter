@@ -25,6 +25,7 @@ import 'client_receipts_screen.dart';
 import 'client_discussions_screen.dart';
 import 'client_help_screen.dart';
 import 'client_occupancy_chat_screen.dart';
+import 'client_occupied_properties_screen.dart';
 
 class ClientDashboardScreen extends StatefulWidget {
   const ClientDashboardScreen({super.key});
@@ -82,6 +83,12 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
       label: 'Aide',
       screen: const ClientHelpScreen(),
     ),
+    MenuItem(
+      id: 'my_properties',
+      icon: Icons.home_work,
+      label: 'Mes Propriétés',
+      screen: const ClientOccupiedPropertiesScreen(),
+    ),
   ];
 
   @override
@@ -128,14 +135,14 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
       (c) => c.tenantBuyerId == authProvider.user?.id && c.status == 'active',
     );
 
-    // Build menu items list (with optional occupation chat)
+    // Build menu items list
     final menuItems = [..._menuItems];
     if (hasActiveOccupation) {
       menuItems.add(
         MenuItem(
           id: 'occupation_chat',
           icon: Icons.chat_bubble,
-          label: 'Mon Occupation',
+          label: 'Messagerie Occupation',
           screen: const ClientOccupancyChatScreen(),
           isOccupation: true,
         ),
@@ -234,10 +241,10 @@ class _ClientDashboardScreenState extends State<ClientDashboardScreen> {
         return 'Mes Reçus';
       case 'discussions':
         return 'Mes Discussions';
-      case 'help':
-        return 'Aide & Support';
+      case 'my_properties':
+        return 'Mes Propriétés Occupées';
       case 'occupation_chat':
-        return 'Mon Occupation';
+        return 'Messagerie Occupation';
       default:
         return 'Tableau de Bord';
     }

@@ -3,9 +3,12 @@ import 'package:provider/provider.dart';
 import '../../../core/providers/admin_provider.dart';
 import '../../../core/models/user.dart';
 import 'admin_user_detail_screen.dart';
+import 'admin_create_user_screen.dart';
 
 class AdminUsersScreen extends StatefulWidget {
-  const AdminUsersScreen({super.key});
+  final int initialIndex;
+  
+  const AdminUsersScreen({super.key, this.initialIndex = 0});
 
   @override
   State<AdminUsersScreen> createState() => _AdminUsersScreenState();
@@ -20,7 +23,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 4, vsync: this, initialIndex: widget.initialIndex);
     _tabController.addListener(() {
       setState(() {
         // Update state on tab change
@@ -41,14 +44,28 @@ class _AdminUsersScreenState extends State<AdminUsersScreen>
   void _loadUsers() {
     final adminProvider = context.read<AdminProvider>();
     adminProvider.fetchAllUsers();
-    adminProvider.fetchAllSimpleUsers();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestion des Utilisateurs'),
+        title: Row(
+          children: [
+            const Text('Gestion des Utilisateurs'),
+            const Spacer(),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (context) => AdminCreateUserScreen(userType: 'agent'))),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('Créer Agent'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+
         backgroundColor: Theme.of(context).primaryColor,
         foregroundColor: Colors.white,
         bottom: TabBar(
@@ -64,6 +81,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen>
           ],
         ),
       ),
+
       body: Column(
         children: [
           // Barre de recherche
@@ -116,8 +134,30 @@ class _AdminUsersScreenState extends State<AdminUsersScreen>
   Widget _buildUserList(BuildContext context, {required String filterType}) {
     return Consumer<AdminProvider>(
       builder: (context, adminProvider, _) {
-        if (adminProvider.isLoading) {
+        if (adminProvider.isUsersLoading) {
           return const Center(child: CircularProgressIndicator());
+        }
+
+        if (adminProvider.errorMessage != null && adminProvider.errorMessage!.isNotEmpty) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.red, size: 60),
+                const SizedBox(height: 16),
+                Text(
+                  'Erreur : ${adminProvider.errorMessage}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.red),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => adminProvider.fetchAllUsers(),
+                  child: const Text('Réessayer'),
+                ),
+              ],
+            ),
+          );
         }
 
         final users = _getFilteredUsers(adminProvider, filterType);
@@ -168,12 +208,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen>
         users = provider.allOwners;
         break;
       case 'simple':
-        users = provider.allSimpleUsers;
+        // Filtrer pour ne garder que les clients simples
+        users = provider.allUsers.where((u) => !u.isAgent && !u.isOwner && !u.isAdmin).toList();
         break;
       case 'all':
       default:
-        // Combiner tous les utilisateurs pour l'onglet "Tous"
-        users = [...provider.allUsers, ...provider.allSimpleUsers];
+        // Combiner tous les utilisateurs validés
+        users = [...provider.allUsers, ...provider.allAgents, ...provider.allOwners];
         break;
     }
     

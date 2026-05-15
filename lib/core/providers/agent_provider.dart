@@ -1,5 +1,6 @@
 // lib/core/providers/agent_provider.dart
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import '../models/property.dart';
 import '../models/commission.dart';
 import '../models/territory.dart';
@@ -7,6 +8,7 @@ import '../models/agent_performance.dart';
 import '../models/user.dart';
 import '../services/agent_service.dart';
 import 'package:image_picker/image_picker.dart';
+import '../services/profile_service.dart';
 
 class AgentProvider with ChangeNotifier {
   final AgentService _agentService = AgentService();
@@ -91,7 +93,18 @@ List<Property> get agentProperties => _agentProperties;
       notifyListeners();
       return property;
     } catch (e) {
-      _errorMessage = e.toString();
+      if (e is DioException && e.response?.statusCode == 422) {
+        final data = e.response?.data;
+        if (data is Map && data.containsKey('errors')) {
+          final errors = data['errors'] as Map;
+          final firstError = errors.values.first;
+          _errorMessage = firstError is List ? firstError.first : firstError.toString();
+        } else {
+          _errorMessage = data['message'] ?? 'Erreur de validation (422)';
+        }
+      } else {
+        _errorMessage = e.toString();
+      }
       _isLoading = false;
       notifyListeners();
       return null;
@@ -286,7 +299,17 @@ List<Property> get agentProperties => _agentProperties;
       notifyListeners();
       return null;
     } catch (e) {
-      _errorMessage = e.toString();
+      if (e is DioException && e.response?.statusCode == 422) {
+        final data = e.response?.data;
+        if (data is Map && data.containsKey('errors')) {
+          final errors = data['errors'] as Map;
+          _errorMessage = errors.values.first.toString();
+        } else {
+          _errorMessage = data['message'] ?? 'Erreur de validation (422)';
+        }
+      } else {
+        _errorMessage = e.toString();
+      }
       _isLoading = false;
       notifyListeners();
       return null;
@@ -294,6 +317,48 @@ List<Property> get agentProperties => _agentProperties;
   }
 
   /// Get list of owners registered by this agent
+  /// Update agent profile
+  Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> data) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final profileService = ProfileService();
+      final result = await profileService.updateAgentProfile(
+        commissionRate: data['commission_rate'],
+        phone: data['phone'],
+        validationStatus: data['validation_status'],
+        validationNotes: data['validation_notes'],
+      );
+      _isLoading = false;
+      notifyListeners();
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      _isLoading = false;
+      notifyListeners();
+      throw e;
+    }
+  }
+
+  /// Fetch current agent profile details
+  Future<void> fetchProfile() async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final profileService = ProfileService();
+      final profileData = await profileService.fetchAgentProfile();
+      // Update local state if needed
+    } catch (e) {
+      _errorMessage = 'Impossible de charger le profil: $e';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<List<User>> fetchRegisteredOwners() async {
     _isLoading = true;
     _errorMessage = null;

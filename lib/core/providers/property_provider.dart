@@ -131,6 +131,12 @@ class PropertyProvider with ChangeNotifier {
     }
   }
 
+  /// Fetches a property by ID without updating the provider's global state.
+  /// Useful for list items.
+  Future<Property?> getPropertyById(int id) async {
+    return await _propertyService.getPropertyById(id);
+  }
+
   Future<void> fetchFavorites() async {
     _isLoading = true;
     _errorMessage = null;

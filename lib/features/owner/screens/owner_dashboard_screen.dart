@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../core/providers/auth_provider.dart';
-import '../../../core/providers/contract_provider.dart';
+
 import '../../../core/providers/owner_provider.dart';
 import '../../chat/screens/chat_list_screen.dart';
 import 'owner_properties_screen.dart';
@@ -42,17 +42,28 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
   }
 
   Future<void> _loadAllData() async {
-    final ownerProvider = context.read<OwnerProvider>();
-    final contractProvider = context.read<ContractProvider>();
-    
-    await ownerProvider.fetchOwnerProperties();
-    await contractProvider.fetchContracts();
+    try {
+      final ownerProvider = context.read<OwnerProvider>();
+      await Future.wait([
+        ownerProvider.fetchDashboard(),
+        ownerProvider.fetchOwnerProperties(),
+        ownerProvider.fetchOwnerContracts(),
+      ]);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur chargement: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final ownerProvider = context.watch<OwnerProvider>();
-    final contractProvider = context.watch<ContractProvider>();
     final user = context.watch<AuthProvider>().user;
 
     return Scaffold(
@@ -80,7 +91,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
         ],
       ),
       body: _selectedIndex == 0 
-          ? _buildDashboardContent(ownerProvider, contractProvider, user)
+          ? _buildDashboardContent(ownerProvider, user)
           : _buildNavContent(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -142,12 +153,26 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
 
   Widget _buildDashboardContent(
     OwnerProvider ownerProvider,
-    ContractProvider contractProvider,
     dynamic user,
   ) {
-    final isLoading = ownerProvider.isLoading && ownerProvider.ownerProperties.isEmpty;
-    final totalProperties = ownerProvider.totalProperties;
-    final occupiedProperties = ownerProvider.occupiedProperties;
+    final isLoading = ownerProvider.isLoading;
+    if (ownerProvider.errorMessage != null && !isLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur: \${ownerProvider.errorMessage}'),
+            backgroundColor: Colors.orange,
+            action: SnackBarAction(
+              label: 'Réessayer',
+              onPressed: () => ownerProvider.clearError(),
+            ),
+          ),
+        );
+      });
+    }
+    final totalProperties = ownerProvider.myProperties ?? 0;
+    final activeContractsCount = ownerProvider.ownerContracts.length;
+    final totalRevenueAmount = ownerProvider.totalRevenue ?? 0.0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -199,13 +224,13 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
                       ),
                       _buildStatItem(
                         icon: Icons.people,
-                        value: isLoading ? '...' : occupiedProperties.toString(),
-                        label: 'Occupants',
+                        value: isLoading ? '...' : activeContractsCount.toString(),
+                        label: 'Contrats Actifs',
                       ),
                       _buildStatItem(
                         icon: Icons.attach_money,
-                        value: isLoading ? '...' : '0',
-                        label: 'Revenus',
+                        value: isLoading ? '...' : '${NumberFormat('#,##0', 'fr_FR').format(totalRevenueAmount)} XOF',
+                        label: 'Revenus Totaux',
                       ),
                     ],
                   ),
@@ -336,7 +361,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          _buildRecentTransactions(contractProvider),
+  _buildRecentTransactions(ownerProvider),
           const SizedBox(height: 24),
 
           // Recent Occupants
@@ -354,7 +379,7 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          _buildRecentOccupants(contractProvider),
+  _buildRecentOccupants(ownerProvider),
         ],
       ),
     );
@@ -417,8 +442,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     );
   }
 
-  Widget _buildRecentTransactions(ContractProvider contractProvider) {
-    final contracts = contractProvider.contracts
+  Widget _buildRecentTransactions(OwnerProvider ownerProvider) {
+    final contracts = ownerProvider.ownerContracts
         .where((c) => c.status == 'active')
         .take(3)
         .toList();
@@ -473,8 +498,8 @@ class _OwnerDashboardScreenState extends State<OwnerDashboardScreen> {
     );
   }
 
-  Widget _buildRecentOccupants(ContractProvider contractProvider) {
-    final contracts = contractProvider.contracts
+  Widget _buildRecentOccupants(OwnerProvider ownerProvider) {
+    final contracts = ownerProvider.ownerContracts
         .where((c) => c.status == 'active')
         .take(3)
         .toList();

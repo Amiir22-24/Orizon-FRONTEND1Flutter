@@ -1,6 +1,7 @@
 // lib/core/services/property_service.dart
 import 'dart:math' as math;
 import 'api_service.dart';
+import 'storage_service.dart';
 import '../models/property.dart';
 import 'package:dio/dio.dart';
 
@@ -207,21 +208,18 @@ class PropertyService {
   // Get favorites
   Future<List<Property>> getFavorites() async {
     try {
-      final response = await ApiService.get('/favorites');
+      final storage = StorageService();
+      final favoriteIds = await storage.getFavorites();
+      if (favoriteIds.isEmpty) return [];
 
-      if (response.statusCode == 200) {
-        final data = response.data;
-        if (data['success'] == true && data['data'] != null) {
-          final List<dynamic>? dataList = data['data'] as List<dynamic>?;
-          if (dataList != null) {
-            return dataList
-                .where((json) => json != null && json is Map<String, dynamic>)
-                .map((json) => Property.fromJson(json as Map<String, dynamic>))
-                .toList();
-          }
+      List<Property> favorites = [];
+      for (int id in favoriteIds) {
+        final prop = await getPropertyById(id);
+        if (prop != null) {
+          favorites.add(prop);
         }
       }
-      return [];
+      return favorites;
     } catch (e) {
       return [];
     }
@@ -230,15 +228,13 @@ class PropertyService {
   // Add to favorites
   Future<bool> addToFavorites(int propertyId) async {
     try {
-      final response = await ApiService.post('/favorites', data: {
-        'property_id': propertyId,
-      });
-
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final data = response.data;
-        return data['success'] ?? false;
+      final storage = StorageService();
+      final favoriteIds = await storage.getFavorites();
+      if (!favoriteIds.contains(propertyId)) {
+        favoriteIds.add(propertyId);
+        await storage.saveFavorites(favoriteIds);
       }
-      return false;
+      return true;
     } catch (e) {
       return false;
     }
@@ -247,13 +243,13 @@ class PropertyService {
   // Remove from favorites
   Future<bool> removeFromFavorites(int favoriteId) async {
     try {
-      final response = await ApiService.delete('/favorites/$favoriteId');
-
-      if (response.statusCode == 200) {
-        final data = response.data;
-        return data['success'] ?? false;
+      final storage = StorageService();
+      final favoriteIds = await storage.getFavorites();
+      if (favoriteIds.contains(favoriteId)) {
+        favoriteIds.remove(favoriteId);
+        await storage.saveFavorites(favoriteIds);
       }
-      return false;
+      return true;
     } catch (e) {
       return false;
     }

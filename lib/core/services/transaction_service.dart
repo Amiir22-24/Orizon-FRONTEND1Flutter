@@ -39,7 +39,7 @@ class TransactionService {
       if (userId != null) params['user_id'] = userId;
       if (propertyId != null) params['property_id'] = propertyId;
 
-      final response = await ApiService.get('/admin/transactions', params: params);
+      final response = await ApiService.get('/transactions', params: params);
       final data = response.data;
       
 
@@ -146,7 +146,7 @@ class TransactionService {
   // Get transactions by user (for report)
   Future<List<Transaction>> getTransactionsByUser(int userId) async {
     try {
-      final response = await ApiService.get('/admin/users/$userId/transactions');
+      final response = await ApiService.get('/transactions', params: {'user_id': userId});
       final data = response.data;
       
       if (data is Map<String, dynamic> && data['success'] == true) {

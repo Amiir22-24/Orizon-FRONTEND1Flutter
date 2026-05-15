@@ -5,7 +5,7 @@ class ContractService {
   // Get all contracts
   Future<List<Contract>> getContracts({String? status, int page = 1}) async {
     try {
-      final response = await ApiService.get('/contracts', params: {
+      final response = await ApiService.get('/owner/contracts', params: {
         if (status != null) 'status': status,
         'page': page,
       });
@@ -13,9 +13,15 @@ class ContractService {
       if (response.statusCode == 200) {
         final data = response.data;
         if (data['success']) {
-          return (data['data'] as List)
-              .map((json) => Contract.fromJson(json))
-              .toList();
+          // Handle paginated response like owner_service
+          final dataMap = data['data'] as Map<String, dynamic>?;
+          final contractsList = dataMap?['data'] as List?;
+          if (contractsList != null) {
+            return contractsList
+                .where((json) => json != null && json is Map<String, dynamic>)
+                .map((json) => Contract.fromJson(json as Map<String, dynamic>))
+                .toList();
+          }
         }
       }
 

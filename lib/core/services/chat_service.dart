@@ -12,12 +12,12 @@ class ChatService {
     int? clientId,
   }) async {
     try {
-      final response = await ApiService.post('/conversations', data: {
-        'property_id': propertyId,
-        if (clientId != null) 'client_id': clientId,
+      final response = await ApiService.post('/chat/conversations', data: {
+        'property_id': propertyId.toString(),
+        if (clientId != null) 'client_id': clientId.toString(),
       });
 
-      if (response.statusCode == 201) {
+      if (response.statusCode == 200 || response.statusCode == 201) {
         final data = response.data;
         if (data['success']) {
           return Conversation.fromJson(data['data']);
@@ -36,7 +36,7 @@ class ChatService {
     int page = 1,
   }) async {
     try {
-      final response = await ApiService.get('/conversations', params: {
+final response = await ApiService.get('/chat/conversations', params: {
         if (status != null) 'status': status,
         'page': page,
         'per_page': 20,
@@ -103,7 +103,7 @@ class ChatService {
   /// Get all conversations for admin oversight
   Future<List<Conversation>> getAllConversationsForAdmin({int page = 1}) async {
     try {
-      final response = await ApiService.get('/admin/conversations', params: {
+      final response = await ApiService.get('/chat/conversations', params: { // Admin uses same with auth
         'page': page,
         'per_page': 30,
       });
@@ -136,7 +136,7 @@ class ChatService {
   /// Get single conversation
   Future<Conversation?> getConversation(int conversationId) async {
     try {
-      final response = await ApiService.get('/conversations/$conversationId');
+      final response = await ApiService.get('/chat/conversations/$conversationId');
 
       if (response.statusCode == 200) {
         final data = response.data;
@@ -155,7 +155,7 @@ class ChatService {
   /// Close a conversation
   Future<bool> closeConversation(int conversationId) async {
     try {
-      final response = await ApiService.post('/conversations/$conversationId/close', data: {});
+      final response = await ApiService.post('/chat/conversations/$conversationId/close', data: {});
 
       if (response.statusCode == 200) {
         final data = response.data;
@@ -177,7 +177,7 @@ class ChatService {
     int page = 1,
   }) async {
     try {
-      final response = await ApiService.get('/conversations/$conversationId/messages', params: {
+      final response = await ApiService.get('/chat/conversations/$conversationId/messages', params: {
         'page': page,
         'per_page': 50,
       });
@@ -215,7 +215,7 @@ class ChatService {
   }) async {
     try {
       final response = await ApiService.post(
-        '/conversations/$conversationId/messages',
+        '/chat/conversations/$conversationId/messages',
         data: {
           'message': message,
           'type': type,
@@ -262,7 +262,7 @@ class ChatService {
   /// Mark message as read
   Future<bool> markMessageAsRead(int messageId) async {
     try {
-      final response = await ApiService.post('/messages/$messageId/read', data: {});
+      final response = await ApiService.post('/chat/messages/$messageId/read', data: {});
 
       if (response.statusCode == 200) {
         final data = response.data;
@@ -279,7 +279,7 @@ class ChatService {
   /// Mark all messages in conversation as read
   Future<bool> markConversationAsRead(int conversationId) async {
     try {
-      final response = await ApiService.post('/conversations/$conversationId/read', data: {});
+      final response = await ApiService.post('/chat/conversations/$conversationId/read', data: {});
 
       if (response.statusCode == 200) {
         final data = response.data;
@@ -329,7 +329,7 @@ class ChatService {
     int? clientId,
   }) async {
     try {
-      final response = await ApiService.post('/conversations/get-or-create', data: {
+      final response = await ApiService.post('/chat/conversations/get-or-create', data: {
         'property_id': propertyId,
         if (agentId != null) 'agent_id': agentId,
         if (clientId != null) 'client_id': clientId,

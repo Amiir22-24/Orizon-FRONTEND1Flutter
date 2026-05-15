@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:flutter/foundation.dart';
 
 class GoogleMapsPicker extends StatefulWidget {
   final Function(LatLng location, String address) onLocationSelected;
@@ -55,19 +56,37 @@ class _GoogleMapsPickerState extends State<GoogleMapsPicker> {
   }
 
   Future<void> _updateAddress(LatLng location) async {
+    // Geocoding can fail or be unsupported on some platforms (like Web)
     try {
+      if (kIsWeb) {
+        // Optionnel: utiliser l'API Geocoding de Google via HTTP ici
+        // Pour l'instant on met juste un message générique
+        setState(() {
+          _selectedAddress = 'Coordonnées: ${location.latitude.round()}, ${location.longitude.round()}';
+        });
+        return;
+      }
+
       final placemarks = await placemarkFromCoordinates(
         location.latitude,
         location.longitude,
-      );
+      ).timeout(const Duration(seconds: 5), onTimeout: () => []);
+
       if (placemarks.isNotEmpty) {
         final placemark = placemarks.first;
         setState(() {
-          _selectedAddress = '${placemark.street}, ${placemark.locality}, ${placemark.country}';
+          _selectedAddress = '${placemark.street ?? ""}, ${placemark.locality ?? ""}, ${placemark.country ?? ""}';
+        });
+      } else {
+        setState(() {
+          _selectedAddress = 'Coordonnées: ${location.latitude.toStringAsFixed(4)}, ${location.longitude.toStringAsFixed(4)}';
         });
       }
     } catch (e) {
-      debugPrint('Error getting address: $e');
+      debugPrint('Geocoding not available or failed: $e');
+      setState(() {
+        _selectedAddress = 'Position sélectionnée (${location.latitude.toStringAsFixed(2)}, ${location.longitude.toStringAsFixed(2)})';
+      });
     }
   }
 

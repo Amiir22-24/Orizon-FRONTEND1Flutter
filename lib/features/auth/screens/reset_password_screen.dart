@@ -4,10 +4,12 @@ import '../../../core/providers/auth_provider.dart';
 import 'login_screen.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
+  final String email;
   final String token;
 
   const ResetPasswordScreen({
     super.key,
+    required this.email,
     required this.token,
   });
 
@@ -51,9 +53,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
     try {
       final success = await context.read<AuthProvider>().resetPassword(
+            email: widget.email,
             token: widget.token,
             password: _passwordController.text,
-            passwordConfirmation: _confirmPasswordController.text,
           );
 
       if (!mounted) return;

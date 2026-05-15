@@ -29,6 +29,7 @@ class OccupancyRequest {
   final String? agentNotes;
   final String? ownerNotes;
   final String? rejectionReason;
+  final String? contractUrl;
   
   // Info populated from API
   final String? clientName;
@@ -54,6 +55,7 @@ class OccupancyRequest {
     this.agentNotes,
     this.ownerNotes,
     this.rejectionReason,
+    this.contractUrl,
     this.clientName,
     this.clientPhone,
     this.clientEmail,
@@ -67,9 +69,9 @@ class OccupancyRequest {
 
   factory OccupancyRequest.fromJson(Map<String, dynamic> json) {
     return OccupancyRequest(
-      id: json['id'] ?? 0,
-      propertyId: json['property_id'] ?? 0,
-      clientId: json['client_id'] ?? 0,
+      id: _toInt(json['id']),
+      propertyId: _toInt(json['property_id']),
+      clientId: _toInt(json['client_id']),
       agentId: json['agent_id'] != null ? _toInt(json['agent_id']) : null,
       ownerId: json['owner_id'] != null ? _toInt(json['owner_id']) : null,
       status: json['status'] ?? 'pending_agent',
@@ -85,6 +87,7 @@ class OccupancyRequest {
       agentNotes: json['agent_notes'],
       ownerNotes: json['owner_notes'],
       rejectionReason: json['rejection_reason'],
+      contractUrl: json['contract_url'] ?? json['contract_file'],
       clientName: json['client'] != null 
           ? '${json['client']['first_name'] ?? ''} ${json['client']['last_name'] ?? ''}'.trim()
           : json['client_name'],
@@ -119,6 +122,7 @@ class OccupancyRequest {
       if (agentNotes != null) 'agent_notes': agentNotes,
       if (ownerNotes != null) 'owner_notes': ownerNotes,
       if (rejectionReason != null) 'rejection_reason': rejectionReason,
+      if (contractUrl != null) 'contract_url': contractUrl,
     };
   }
 

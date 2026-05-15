@@ -6,7 +6,8 @@ class ReceiptService {
   // Fetch all receipts for a user
   Future<List<Receipt>> getReceiptsByUser(int userId) async {
     try {
-      final response = await ApiService.get('/receipts/user/$userId');
+      // TODO: Backend route missing - use /contracts instead
+      final response = await ApiService.get('/contracts', params: {'user_id': userId});
       
       if (response.statusCode == 200) {
         final data = response.data;

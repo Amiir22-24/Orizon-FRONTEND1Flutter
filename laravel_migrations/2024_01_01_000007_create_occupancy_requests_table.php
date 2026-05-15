@@ -22,10 +22,15 @@ return new class extends Migration
             $table->foreignId('property_id')->constrained('properties')->onDelete('cascade');
             $table->foreignId('client_id')->constrained('users')->onDelete('cascade');
             $table->foreignId('agent_id')->nullable()->constrained('users');
+            $table->foreignId('owner_id')->constrained('users');
             $table->date('start_date');
             $table->date('end_date');
-            $table->decimal('proposed_amount', 12, 2);
-            $table->enum('status', ['pending', 'approved', 'rejected'])->default('pending');
+            $table->decimal('proposed_amount', 12, 2)->nullable();
+            $table->enum('status', ['pending_agent', 'pending_owner', 'approved', 'rejected', 'cancelled'])->default('pending_agent');
+            $table->text('message')->nullable();
+            $table->string('contract_url')->nullable();
+            $table->text('agent_notes')->nullable();
+            $table->timestamp('agent_validated_at')->nullable();
             $table->text('rejection_reason')->nullable();
             $table->timestamps();
 

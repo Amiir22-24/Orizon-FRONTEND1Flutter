@@ -14,6 +14,7 @@ import '../../../core/models/user.dart';
 import '../../../core/services/agent_service.dart';
 import '../../property_details/screens/property_details_screen.dart';
 import '../widgets/google_maps_picker.dart';
+import '../../../core/services/property_service.dart';
 
 class CreatePropertyWithOwnerScreen extends StatefulWidget {
   const CreatePropertyWithOwnerScreen({super.key});
@@ -701,7 +702,7 @@ class _CreatePropertyWithOwnerScreenState extends State<CreatePropertyWithOwnerS
 
   Future<void> _pickImages() async {
     try {
-      try {
+      if (!kIsWeb) {
         final permissionStatus = await Permission.photos.request();
         
         if (permissionStatus.isDenied) {
@@ -718,10 +719,8 @@ class _CreatePropertyWithOwnerScreenState extends State<CreatePropertyWithOwnerS
           }
           return;
         }
-      } catch (e) {
-        debugPrint('Permission photos non supportée: $e');
       }
-
+      
       final List<XFile> images = await _picker.pickMultiImage(
         imageQuality: 80,
         maxWidth: 1200,
@@ -854,7 +853,12 @@ class _CreatePropertyWithOwnerScreenState extends State<CreatePropertyWithOwnerS
         'region': _regionController.text,
         'neighborhood': _neighborhoodController.text,
         'amenities': _selectedAmenities.toList(),
+        'currency': 'XOF', // Ajout de la devise par défaut
+        'is_available': true, // Par défaut disponible à la création
       };
+
+      // Calcul automatique du score d'étoiles
+      propertyData['star_rating'] = PropertyService.calculateStarsFromPropertyData(propertyData);
 
       // Add owner_id for agents (from verified matricule)
       if (user?.isAgent == true && _foundOwnerId != null) {

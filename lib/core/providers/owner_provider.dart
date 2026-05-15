@@ -2,6 +2,10 @@
 import 'package:flutter/material.dart';
 import '../models/property.dart';
 import '../services/owner_service.dart';
+import '../services/occupancy_request_service.dart';
+import '../services/occupancy_service.dart';
+import '../models/occupancy_request.dart';
+import '../models/occupancy_contract.dart';
 import 'package:image_picker/image_picker.dart';
 
 class OwnerProvider with ChangeNotifier {
@@ -16,6 +20,28 @@ class OwnerProvider with ChangeNotifier {
   Map<String, dynamic> get dashboard => _dashboard;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  // Backend dashboard stats
+  int? get myProperties => _safeInt(dashboard['my_properties']);
+  int? get activeContracts => _safeInt(dashboard['active_contracts']);
+  double? get totalRevenue => _safeDouble(dashboard['total_revenue']);
+
+  // Safe parsing helpers
+  int? _safeInt(dynamic val) {
+    if (val == null) return null;
+    if (val is int) return val;
+    if (val is String) return int.tryParse(val);
+    if (val is num) return val.toInt();
+    return null;
+  }
+
+  double? _safeDouble(dynamic val) {
+    if (val == null) return null;
+    if (val is double) return val;
+    if (val is String) return double.tryParse(val);
+    if (val is num) return val.toDouble();
+    return null;
+  }
 
   // Count properties by occupancy status
   int get totalProperties => _ownerProperties.length;
@@ -92,6 +118,46 @@ class OwnerProvider with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return false;
+    }
+  }
+
+  /// Get pending occupancy requests
+  List<OccupancyRequest> _pendingRequests = [];
+  List<OccupancyRequest> get pendingRequests => _pendingRequests;
+
+  /// Get owner occupancy contracts
+  List<OccupancyContract> _ownerContracts = [];
+  List<OccupancyContract> get ownerContracts => _ownerContracts;
+
+  Future<void> fetchPendingRequests({required int ownerId, int page = 1}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final requestService = OccupancyRequestService();
+      _pendingRequests = await requestService.getOwnerPendingRequests(ownerId: ownerId, page: page);
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> fetchOwnerContracts({int page = 1}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final occupancyService = OccupancyService();
+      _ownerContracts = await occupancyService.getOwnerContracts(page: page);
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
     }
   }
 

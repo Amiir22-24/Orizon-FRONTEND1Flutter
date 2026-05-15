@@ -4,7 +4,9 @@ import '../../../core/providers/agent_provider.dart';
 import '../../../core/providers/auth_provider.dart';
 import 'agent_properties_screen.dart';
 import '../../property/screens/create_property_screen.dart';
+import '../../property/screens/create_property_with_owner_screen.dart';
 import 'agent_discussions_screen.dart';
+import 'agent_profile_screen.dart';
 import 'agent_occupancy_requests_screen.dart';
 
 class AgentDashboardScreen extends StatefulWidget {
@@ -51,7 +53,7 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => const CreatePropertyScreen(),
+              builder: (context) => const CreatePropertyWithOwnerScreen(),
             ),
           ).then((_) {
             context.read<AgentProvider>().fetchAgentProperties();
@@ -167,7 +169,7 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
                             title: const Text('Ajouter une Propriete'),
                             subtitle: const Text('Creer une nouvelle annonce'),
                             trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const CreatePropertyScreen())),
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const CreatePropertyWithOwnerScreen())),
                           ),
                           const Divider(height: 1),
                           ListTile(
@@ -184,6 +186,14 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
                             subtitle: const Text('Conversations avec clients'),
                             trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const AgentDiscussionsScreen())),
+                          ),
+                          const Divider(height: 1),
+                          ListTile(
+                            leading: const Icon(Icons.person, color: Colors.indigo),
+                            title: const Text('Mon Profil'),
+                            subtitle: const Text('Gérer commission et infos'),
+                            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => AgentProfileScreen())),
                           ),
                         ],
                       ),

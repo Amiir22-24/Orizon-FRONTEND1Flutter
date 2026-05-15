@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/providers/agent_provider.dart';
 import '../../../core/models/property.dart';
 import '../../property/screens/create_property_screen.dart';
+import '../../property/screens/create_property_with_owner_screen.dart';
 import '../../property_details/screens/property_details_screen.dart';
 
 class AgentPropertiesScreen extends StatefulWidget {
@@ -125,7 +126,7 @@ class _AgentPropertiesScreenState extends State<AgentPropertiesScreen>
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => const CreatePropertyScreen(),
+              builder: (context) => const CreatePropertyWithOwnerScreen(),
             ),
           ).then((_) {
             agentProvider.fetchAgentProperties(status: _selectedStatus);

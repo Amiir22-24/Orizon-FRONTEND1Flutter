@@ -237,7 +237,7 @@ class OccupancyService {
   /// Get all occupied properties
   Future<List<OccupancyContract>> getAllOccupiedProperties({int page = 1}) async {
     try {
-      final response = await ApiService.get('/admin/occupancy-contracts', params: {
+      final response = await ApiService.get('/contracts', params: {
         'page': page,
         'per_page': 30,
       });

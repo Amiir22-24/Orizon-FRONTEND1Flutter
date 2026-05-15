@@ -153,7 +153,7 @@ class _AgentOccupancyRequestsScreenState extends State<AgentOccupancyRequestsScr
   List<OccupancyRequest> _filterRequests(List<OccupancyRequest> requests) {
     switch (_filter) {
       case 'approved':
-        return requests.where((r) => r.isApproved).toList();
+        return requests.where((r) => r.isApproved || r.isPendingOwner).toList();
       case 'rejected':
         return requests.where((r) => r.isRejected).toList();
       default:
@@ -256,10 +256,7 @@ class _AgentOccupancyRequestsScreenState extends State<AgentOccupancyRequestsScr
   Future<void> _approveRequest(OccupancyRequest request, String notes) async {
     final provider = context.read<OccupancyRequestProvider>();
     
-    final success = await provider.agentApproveRequest(
-      requestId: request.id,
-      notes: notes.isEmpty ? null : notes,
-    );
+    final success = await provider.agentApproveRequest(request.id);
     
     if (mounted) {
       if (success) {
@@ -283,10 +280,7 @@ class _AgentOccupancyRequestsScreenState extends State<AgentOccupancyRequestsScr
   Future<void> _rejectRequest(OccupancyRequest request, String reason) async {
     final provider = context.read<OccupancyRequestProvider>();
     
-    final success = await provider.agentRejectRequest(
-      requestId: request.id,
-      reason: reason,
-    );
+    final success = await provider.agentRejectRequest(request.id, reason);
     
     if (mounted) {
       if (success) {
@@ -413,6 +407,20 @@ class RequestCard extends StatelessWidget {
                   ),
                 ),
               ),
+              
+            // Contract
+            if (request.contractUrl != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SizedBox(
+                   width: double.infinity,
+                   child: OutlinedButton.icon(
+                     onPressed: () => _viewContract(context, request.contractUrl!),
+                     icon: const Icon(Icons.description, color: Color(0xFF1E88E5)),
+                     label: const Text('Voir le contrat joint'),
+                   ),
+                ),
+              ),
             
             // Action buttons (only for pending)
             if (request.isPending) ...[
@@ -444,6 +452,50 @@ class RequestCard extends StatelessWidget {
                 ],
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _viewContract(BuildContext context, String url) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppBar(
+              title: const Text('Contrat d\'occupation'),
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              iconTheme: const IconThemeData(color: Colors.black),
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                )
+              ],
+            ),
+            Flexible(
+              child: InteractiveViewer(
+                child: url.startsWith('http')
+                  ? Image.network(
+                      url,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) => 
+                        const Padding(
+                          padding: EdgeInsets.all(24.0),
+                          child: Text('Impossible de charger l\'image du contrat.'),
+                        ),
+                    )
+                  : const Padding(
+                      padding: EdgeInsets.all(24.0),
+                      child: Text('Format de fichier non supporté pour l\'aperçu local.'),
+                    ),
+              ),
+            ),
           ],
         ),
       ),

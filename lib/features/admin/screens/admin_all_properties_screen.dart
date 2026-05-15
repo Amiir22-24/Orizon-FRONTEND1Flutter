@@ -132,7 +132,7 @@ class _AdminAllPropertiesScreenState extends State<AdminAllPropertiesScreen> {
   }
 
   Widget _buildPropertiesList(AdminProvider adminProvider) {
-    if (adminProvider.isLoading) {
+    if (adminProvider.isPropertiesLoading) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -296,7 +296,8 @@ class _AdminAllPropertiesScreenState extends State<AdminAllPropertiesScreen> {
 
   void _doValidateProperty(int propertyId, int stars) async {
     final adminProvider = context.read<AdminProvider>();
-    final success = await adminProvider.validateProperty(propertyId, stars);
+    final result = await adminProvider.validateProperty(propertyId, stars);
+    final success = result['success'] == true;
 
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -7,12 +7,14 @@ class PropertyInfo extends StatelessWidget {
   final Property property;
   final VoidCallback? onOwnerPressed;
   final VoidCallback? onAgentPressed;
+  final bool showOwnerContact;
 
   const PropertyInfo({
     super.key, 
     required this.property,
     this.onOwnerPressed,
     this.onAgentPressed,
+    this.showOwnerContact = true,
   });
 
   @override
@@ -189,8 +191,8 @@ class PropertyInfo extends StatelessWidget {
             ),
           ],
           
-          // Owner phone
-          if (property.ownerPhone != null) ...[
+          // Owner phone (Hidden for clients)
+          if (property.ownerPhone != null && showOwnerContact) ...[
             Row(
               children: [
                 const Icon(Icons.phone, size: 18, color: Colors.green),

@@ -57,25 +57,13 @@ class AuthController extends Controller
             }
         }
 
-        // Check if user is validated (except admins)
-        if (!$user->is_admin && $user->status !== 'validated') {
-            if ($user->status === 'pending') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Votre compte est en attente de validation par l\'administrateur.',
-                    'error_type' => 'validation_pending',
-                    'help' => 'Veuillez patienter pendant que votre compte est en cours de révision.',
-                    'suggestion' => 'Vous recievrez une notification une fois votre compte validé.',
-                ], 403);
-            } elseif ($user->status === 'rejected') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Votre demande de validation a été rejetée.',
-                    'error_type' => 'validation_rejected',
-                    'help' => 'Votre compte ne peut pas être activé.',
-                    'suggestion' => 'Veuillez contacter l\'administrateur pour plus d\'informations.',
-                ], 403);
-            }
+// REMOVED: Status validation check - All users auto-validated (except banned)
+        if (!$user->is_admin && ($user->status === 'rejected' || $user->status === 'banned')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Compte rejeté ou banni. Contactez l\'administrateur.',
+                'error_type' => 'account_disabled',
+            ], 403);
         }
 
         // Attempt to login with JWT
@@ -153,10 +141,8 @@ class AuthController extends Controller
         
         $status = 'validated'; // Default for owners
         
-        // Regular users still need validation (optional - set to 'pending' if needed)
-        if ($userType === 'user') {
-            $status = 'pending'; // Regular users need admin validation
-        }
+// ✅ AUTO-VALIDATION POUR TOUS LES USERS (clients inclus)
+        // Tous les types (user/agent/owner) = status 'validated'
 
         // Create user
         $user = User::create([
@@ -215,21 +201,13 @@ class AuthController extends Controller
             $this->sendAgentRegistrationEmail($user, $registrationNumber);
         }
 
-        // Send confirmation email for regular users
-        if ($userType === 'user') {
-            $this->sendUserConfirmationEmail($user);
-        }
+// ✅ Email activation immédiate envoyé à TOUS les users (clients inclus)
 
         // Generate JWT token
         $token = JWTAuth::fromUser($user);
 
-        // Determine message based on user type
-        $message = 'Inscription réussie';
-        if ($userType === 'agent' || $userType === 'owner') {
-            $message = 'Inscription réussie - Votre compte est immédiatement validé et actif!';
-        } else {
-            $message = 'Inscription réussie - Votre compte est en attente de validation par l\'administrateur.';
-        }
+// TOUS auto-validés - Message uniforme
+        $message = 'Inscription réussie - Votre compte est immédiatement validé et actif!';
 
         return response()->json([
             'success' => true,

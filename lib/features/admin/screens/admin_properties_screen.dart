@@ -30,8 +30,30 @@ class _AdminPropertiesScreenState extends State<AdminPropertiesScreen> {
       ),
       body: Consumer<AdminProvider>(
         builder: (context, adminProvider, _) {
-          if (adminProvider.isLoading) {
+          if (adminProvider.isPropertiesLoading) {
             return const Center(child: CircularProgressIndicator());
+          }
+
+          if (adminProvider.errorMessage != null && adminProvider.errorMessage!.isNotEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.red, size: 60),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Erreur : ${adminProvider.errorMessage}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => adminProvider.fetchPendingValidations(),
+                    child: const Text('Réessayer'),
+                  ),
+                ],
+              ),
+            );
           }
 
           if (adminProvider.pendingValidations.isEmpty) {
@@ -158,7 +180,8 @@ class _AdminPropertiesScreenState extends State<AdminPropertiesScreen> {
 
   void _validateProperty(int propertyId, int stars) async {
     final adminProvider = context.read<AdminProvider>();
-    final success = await adminProvider.validateProperty(propertyId, stars);
+    final result = await adminProvider.validateProperty(propertyId, stars);
+    final success = result['success'] == true;
 
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -218,10 +241,8 @@ class _AdminPropertiesScreenState extends State<AdminPropertiesScreen> {
 
   void _executeReject(int propertyId, String reason) async {
     final adminProvider = context.read<AdminProvider>();
-    final success = await adminProvider.rejectProperty(
-      propertyId,
-      reason: reason.isNotEmpty ? reason : null,
-    );
+    final result = await adminProvider.rejectProperty(propertyId, reason.isNotEmpty ? reason : '');
+    final success = result['success'] == true;
 
     if (success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

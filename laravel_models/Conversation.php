@@ -11,6 +11,7 @@ class Conversation extends Model
 
     protected $fillable = [
         'subject',
+        'property_id',
         'is_archived',
     ];
 

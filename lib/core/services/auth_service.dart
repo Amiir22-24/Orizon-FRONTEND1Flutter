@@ -162,15 +162,16 @@ class AuthService {
 
   // Reset password with token
   Future<Map<String, dynamic>> resetPassword({
+    required String email,
     required String token,
     required String password,
-    required String passwordConfirmation,
   }) async {
     try {
       final response = await ApiService.post('/password/reset/confirm', data: {
+        'email': email,
         'token': token,
         'password': password,
-        'password_confirmation': passwordConfirmation,
+        'password_confirmation': password, // Assuming confirmation matches password for simplicity or backend expectation
       });
 
       if (response.statusCode == 200) {

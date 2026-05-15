@@ -133,30 +133,47 @@ class ProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  // Matricule display for owners
+                  // Matricule display for owners and agents
                   if (user.matricule != null && user.matricule!.isNotEmpty)
                     Container(
-                      margin: const EdgeInsets.only(top: 4),
+                      margin: const EdgeInsets.only(top: 8),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
+                        horizontal: 16,
+                        vertical: 8,
                       ),
                       decoration: BoxDecoration(
                         color: Colors.orange.withValues(alpha: 0.1 * 255),
                         borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.orange.withValues(alpha: 0.3 * 255)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.badge, size: 14, color: Colors.orange),
-                          const SizedBox(width: 4),
+                          const Icon(Icons.badge, size: 20, color: Colors.orange),
+                          const SizedBox(width: 8),
                           Text(
                             'Matricule: ${user.matricule}',
                             style: const TextStyle(
                               color: Colors.orange,
-                              fontWeight: FontWeight.w500,
-                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  
+                  if (user.phone != null && user.phone!.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.phone, size: 16, color: Colors.grey),
+                          const SizedBox(width: 8),
+                          Text(
+                            user.phone!,
+                            style: TextStyle(color: Colors.grey[700]),
                           ),
                         ],
                       ),
@@ -186,8 +203,8 @@ class ProfileScreen extends StatelessWidget {
             
             const SizedBox(height: 32),
             
-            // Subscriptions section
-            Consumer<SubscriptionProvider>(
+            // Subscriptions section (Hidden for agents)
+            if (user.role != 'agent') Consumer<SubscriptionProvider>(
               builder: (context, subscriptionProvider, _) {
                 if (subscriptionProvider.isLoading) {
                   return const Center(child: CircularProgressIndicator());
@@ -316,8 +333,8 @@ if (ownerProvider.ownerProperties.length > 3)
             
             const SizedBox(height: 16),
             
-            // Agent properties section
-            if (user.role == 'agent') Consumer<AgentProvider>(
+            // Agent properties section (Hidden for simplified view)
+            if (user.role == 'agent' && false) Consumer<AgentProvider>(
               builder: (context, agentProvider, _) {
                 if (agentProvider.isLoading) {
                   return const Center(child: CircularProgressIndicator());
@@ -497,7 +514,16 @@ if (agentProvider.agentProperties.length > 3)
               icon: Icons.favorite_outline,
               title: 'Mes favoris',
               onTap: () {
-                // Navigate to favorites
+                final user = context.read<AuthProvider>().user;
+                if (user != null) {
+                  // For clients, we can go to client favorites or general favorites.
+                  // Since client/favorites uses ClientFavoritesScreen, we can navigate there.
+                  Navigator.pushNamed(context, '/client/favorites');
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Veuillez vous connecter')),
+                  );
+                }
               },
             ),
 _buildMenuItem(

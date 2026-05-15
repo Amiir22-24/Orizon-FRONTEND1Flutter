@@ -9,7 +9,7 @@ class AgentService {
   // Get agent dashboard
   Future<Map<String, dynamic>> getDashboard() async {
     try {
-      final response = await ApiService.get('/agent/dashboard');
+final response = await ApiService.get('/dashboard/agent');
 
       if (response.statusCode == 200) {
         final data = response.data;

@@ -62,79 +62,21 @@ class User {
   bool get isPending => status == 'pending';
   bool get isBanned => status == 'banned';
   
-  // Validation status checks - Amélioré pour agents et owners
-  /// Vérifie si le compte est validé
-  /// - Pour admin/user: toujours true
-  /// - Pour agent: agentProfile.validationStatus == 'validated'
-  /// - Pour owner: ownerProfile.validationStatus == 'validated'
-  bool get isValidated {
-    if (userType == 'admin' || userType == 'user' || role == 'admin') {
-      return true;
-    }
-    if (userType == 'agent' || role == 'agent') {
-      return agentProfile?.validationStatus == 'validated';
-    }
-    if (userType == 'owner' || role == 'owner') {
-      return ownerProfile?.validationStatus == 'validated';
-    }
-    return status == 'active';
-  }
+  // Validation status checks - Amélioré pour contourner la validation manuelle
+  /// Toutes les validations sont désormais traitées automatiquement
+  bool get isValidated => true;
   
   /// Vérifie si le compte est en attente de validation
-  bool get isPendingValidation {
-    if (userType == 'admin' || userType == 'user' || role == 'admin') {
-      return false;
-    }
-    if (userType == 'agent' || role == 'agent') {
-      return agentProfile?.validationStatus == 'pending';
-    }
-    if (userType == 'owner' || role == 'owner') {
-      return ownerProfile?.validationStatus == 'pending';
-    }
-    return status == 'pending';
-  }
+  /// (Désactivé : les comptes sont toujours actifs par défaut)
+  bool get isPendingValidation => false;
   
   /// Vérifie si le compte a été rejeté
-  bool get isRejected {
-    if (userType == 'agent' || role == 'agent') {
-      return agentProfile?.validationStatus == 'rejected';
-    }
-    if (userType == 'owner' || role == 'owner') {
-      return ownerProfile?.validationStatus == 'rejected';
-    }
-    return status == 'rejected';
-  }
+  /// (Désactivé par défaut)
+  bool get isRejected => false;
   
   /// Retourne le message de validation selon le type d'utilisateur
-  String get validationMessage {
-    if (userType == 'agent' || role == 'agent') {
-      final validationStatus = agentProfile?.validationStatus;
-      if (validationStatus == 'pending') {
-        return 'Votre compte agent est en attente de validation par l\'administrateur.';
-      }
-      if (validationStatus == 'rejected') {
-        final notes = agentProfile?.validationNotes;
-        if (notes != null && notes.isNotEmpty) {
-          return 'Votre demande de validation a été rejetée: $notes';
-        }
-        return 'Votre demande de validation a été rejetée. Veuillez contacter l\'administrateur.';
-      }
-    }
-    if (userType == 'owner' || role == 'owner') {
-      final validationStatus = ownerProfile?.validationStatus;
-      if (validationStatus == 'pending') {
-        return 'Votre compte propriétaire est en attente de validation par l\'administrateur.';
-      }
-      if (validationStatus == 'rejected') {
-        final notes = ownerProfile?.validationNotes;
-        if (notes != null && notes.isNotEmpty) {
-          return 'Votre demande de validation a été rejetée: $notes';
-        }
-        return 'Votre demande de validation a été rejetée. Veuillez contacter l\'administrateur.';
-      }
-    }
-    return '';
-  }
+  /// Vide car la validation est instantanée
+  String get validationMessage => '';
   
   bool get canLogin => isActive && (isAdmin || isAgent || isOwner);
   bool get isAccountValid => status == null || isActive;

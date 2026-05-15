@@ -29,9 +29,9 @@ class ChatMessage {
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     return ChatMessage(
-      id: json['id'] ?? 0,
-      conversationId: json['conversation_id'] ?? 0,
-      senderId: json['sender_id'] ?? 0,
+      id: int.tryParse(json['id']?.toString() ?? '0') ?? 0,
+      conversationId: int.tryParse(json['conversation_id']?.toString() ?? '0') ?? 0,
+      senderId: int.tryParse(json['sender_id']?.toString() ?? '0') ?? 0,
       senderType: json['sender_type'] ?? 'client',
       message: json['message'] ?? '',
       type: json['type'] ?? 'text',

@@ -29,14 +29,14 @@ class ChatProvider with ChangeNotifier {
   Future<void> fetchConversations({String? status}) async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
 
     try {
       _conversations = await _chatService.getConversations(status: status);
       _calculateTotalUnread();
+      _isLoading = false;
+      notifyListeners();
     } catch (e) {
       _errorMessage = e.toString();
-    } finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -45,14 +45,14 @@ class ChatProvider with ChangeNotifier {
   Future<void> fetchAgentConversations() async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
 
     try {
       _conversations = await _chatService.getAgentConversations();
       _calculateTotalUnread();
+      _isLoading = false;
+      notifyListeners();
     } catch (e) {
       _errorMessage = e.toString();
-    } finally {
       _isLoading = false;
       notifyListeners();
     }
@@ -61,14 +61,14 @@ class ChatProvider with ChangeNotifier {
   Future<void> fetchAdminConversations() async {
     _isLoading = true;
     _errorMessage = null;
-    notifyListeners();
 
     try {
       _conversations = await _chatService.getAllConversationsForAdmin();
       _calculateTotalUnread();
+      _isLoading = false;
+      notifyListeners();
     } catch (e) {
       _errorMessage = e.toString();
-    } finally {
       _isLoading = false;
       notifyListeners();
     }

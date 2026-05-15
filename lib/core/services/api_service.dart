@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import '../config/api_config.dart';
 
+import 'storage_service.dart';
+
 class ApiService {
   static String get baseUrl => ApiConfig.baseUrl;
   
@@ -16,7 +18,7 @@ class ApiService {
     ),
   );
 
-  static final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  static final StorageService _storage = StorageService();
   
   static bool _isRefreshing = false;
 
@@ -24,7 +26,7 @@ class ApiService {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _storage.read(key: 'token');
+          final token = await _storage.getToken();
           if (token != null) {
             options.headers['Authorization'] = 'Bearer $token';
           }
@@ -51,7 +53,7 @@ class ApiService {
                   if (data['success']) {
                     final newToken = data['data']['token']?.toString() ?? '';
                     if (newToken.isNotEmpty) {
-                      await _storage.write(key: 'token', value: newToken);
+                      await _storage.saveToken(newToken);
                       
                       error.requestOptions.headers['Authorization'] = 'Bearer $newToken';
                       _isRefreshing = false;
@@ -64,7 +66,7 @@ class ApiService {
               
               _isRefreshing = false;
               
-              await _storage.delete(key: 'token');
+              await _storage.deleteToken();
             }
           }
           return handler.next(error);
@@ -103,7 +105,13 @@ class ApiService {
 
     data.forEach((key, value) {
       if (value != null) {
-        formData.fields.add(MapEntry(key, value.toString()));
+        if (value is List) {
+          for (var item in value) {
+            formData.fields.add(MapEntry('${key}[]', item.toString()));
+          }
+        } else {
+          formData.fields.add(MapEntry(key, value.toString()));
+        }
       }
     });
 

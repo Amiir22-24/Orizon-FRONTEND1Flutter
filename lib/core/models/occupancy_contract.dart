@@ -1,7 +1,8 @@
 // lib/core/models/occupancy_contract.dart
 
 class OccupancyContract {
-  final int id;
+final int id;
+  final String? contractNumber;
   final int propertyId;
   final int clientId;
   final int ownerId;
@@ -31,8 +32,9 @@ class OccupancyContract {
   final String? propertyRegion;
   final String? propertyType;
 
-  OccupancyContract({
+OccupancyContract({
     required this.id,
+    this.contractNumber,
     required this.propertyId,
     required this.clientId,
     required this.ownerId,
@@ -59,7 +61,8 @@ class OccupancyContract {
 
   factory OccupancyContract.fromJson(Map<String, dynamic> json) {
     return OccupancyContract(
-      id: json['id'] ?? 0,
+id: json['id'] ?? 0,
+      contractNumber: json['contract_number'] ?? '',
       propertyId: json['property_id'] ?? 0,
       clientId: json['client_id'] ?? 0,
       ownerId: json['owner_id'] ?? 0,
@@ -98,6 +101,7 @@ class OccupancyContract {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
+'contract_number': contractNumber ?? '',
       'property_id': propertyId,
       'client_id': clientId,
       'owner_id': ownerId,

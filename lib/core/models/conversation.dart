@@ -38,11 +38,11 @@ class Conversation {
 
   factory Conversation.fromJson(Map<String, dynamic> json) {
     return Conversation(
-      id: json['id'] ?? 0,
-      propertyId: json['property_id'] ?? 0,
-      clientId: json['client_id'],
-      agentId: json['agent_id'],
-      adminId: json['admin_id'],
+      id: int.tryParse(json['id']?.toString() ?? '0') ?? 0,
+      propertyId: int.tryParse(json['property_id']?.toString() ?? '0') ?? 0,
+      clientId: json['client_id'] != null ? int.tryParse(json['client_id'].toString()) : null,
+      agentId: json['agent_id'] != null ? int.tryParse(json['agent_id'].toString()) : null,
+      adminId: json['admin_id'] != null ? int.tryParse(json['admin_id'].toString()) : null,
       property: json['property'] != null ? Property.fromJson(json['property']) : null,
       status: json['status'] ?? 'active',
       lastMessage: json['last_message'],

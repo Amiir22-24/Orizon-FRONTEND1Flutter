@@ -16,8 +16,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AdminProvider>().fetchDashboard();
-      context.read<AdminProvider>().fetchPendingValidations();
+      final adminProvider = context.read<AdminProvider>();
+      adminProvider.fetchDashboard();
+      adminProvider.fetchAllUsers();
+      adminProvider.fetchAllProperties();
+      // REMOVED: fetchPendingValidations - auto-validation
     });
   }
 
@@ -33,23 +36,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       drawer: isMobile ? _buildDrawer(context) : null,
       body: Consumer<AdminProvider>(
         builder: (context, adminProvider, _) {
-          if (adminProvider.errorMessage != null && adminProvider.errorMessage!.isNotEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(adminProvider.errorMessage!),
-                  backgroundColor: Colors.red,
-                  action: SnackBarAction(
-                    label: 'Fermer',
-                    onPressed: () => adminProvider.clearError(),
-                  ),
-                ),
-              );
-            });
+          if (adminProvider.isDashboardLoading && adminProvider.dashboard.isEmpty) {
+            return const Center(child: CircularProgressIndicator());
           }
 
-          if (adminProvider.isLoading && adminProvider.dashboard.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
+          if (adminProvider.errorMessage != null && adminProvider.dashboard.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.red, size: 60),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Erreur : ${adminProvider.errorMessage}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () => adminProvider.fetchDashboard(),
+                    child: const Text('Réessayer'),
+                  ),
+                ],
+              ),
+            );
           }
 
           final dashboard = adminProvider.dashboard;
@@ -57,7 +67,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           return RefreshIndicator(
             onRefresh: () async {
               await adminProvider.fetchDashboard();
-              await adminProvider.fetchPendingValidations();
             },
             child: SingleChildScrollView(
               padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -69,10 +78,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
                   const SizedBox(height: 32),
 
-                  // Section Validations et Actions (Agents & Propriétaires auto-validés)
-                  _buildValidationsAndActionsSection(adminProvider, isMobile, isTablet),
 
-                  const SizedBox(height: 32),
 
                   // Section Gestion Rapide
                   _buildQuickManagementSection(isMobile, isTablet),
@@ -359,7 +365,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ],
           ),
           const SizedBox(height: 24),
-          // Métriques principales
+          // Métriques principales avec les nouvelles statistiques
           Row(
             children: [
               _buildMainMetric(
@@ -378,10 +384,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               if (!isMobile) ...[
                 const SizedBox(width: 24),
                 _buildMainMetric(
-                  icon: Icons.business,
-                  value: dashboard['total_agents']?.toString() ?? '0',
-                  label: 'Agents',
+                  icon: Icons.check_circle,
+                  value: dashboard['total_validated_properties']?.toString() ?? '0',
+                  label: 'Validées',
                   color: Colors.white,
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          // Métriques secondaires
+          Row(
+            children: [
+              _buildSecondaryMetric(
+                icon: Icons.business,
+                value: dashboard['total_agents']?.toString() ?? '0',
+                label: 'Agents',
+                color: Colors.white70,
+              ),
+              const SizedBox(width: 16),
+              _buildSecondaryMetric(
+                icon: Icons.account_circle,
+                value: dashboard['total_owners']?.toString() ?? '0',
+                label: 'Propriétaires',
+                color: Colors.white70,
+              ),
+              if (!isMobile) ...[
+                const SizedBox(width: 16),
+                _buildSecondaryMetric(
+                  icon: Icons.cancel,
+                  value: dashboard['total_rejected_properties']?.toString() ?? '0',
+                  label: 'Rejetées',
+                  color: Colors.white70,
                 ),
               ],
             ],
@@ -399,176 +433,53 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }) {
     return Expanded(
       child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2 * 255),
+              color: Colors.white.withOpacity(0.2),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, color: color, size: 20),
           ),
           const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            label,
-            style: TextStyle(
-              color: color.withValues(alpha: 0.8 * 255),
-              fontSize: 12,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildValidationsAndActionsSection(AdminProvider adminProvider, bool isMobile, bool isTablet) {
-    // APRÈS: Validation automatique des propriétés
-    // Les propriétés n'ont plus besoin de validation Admin - elles sont auto-approuvées
-    // On garde uniquement les validations pour Agents et Propriétaires
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionHeader(
-          title: 'Validations & Actions',
-          icon: Icons.pending_actions,
-          subtitle: 'Gérez les demandes en attente (Agents & Propriétaires)',
-        ),
-        const SizedBox(height: 16),
-        GridView.count(
-          crossAxisCount: isMobile ? 1 : 2,  // Changed from 3 to 2
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          childAspectRatio: isMobile ? 1.8 : 1.4,
-          children: [
-            _buildValidationActionCard(
-              title: 'Agents en Attente',
-              count: adminProvider.pendingAgents.length,
-              icon: Icons.business,
-              color: const Color(0xFFFF9800),
-              route: '/admin/agents',
-              description: 'Valider les nouveaux agents',
-            ),
-            _buildValidationActionCard(
-              title: 'Propriétaires en Attente',
-              count: adminProvider.pendingOwners.length,
-              icon: Icons.account_balance,
-              color: const Color(0xFF9C27B0),
-              route: '/admin/owners',
-              description: 'Approuver les propriétaires',
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildValidationActionCard({
-    required String title,
-    required int count,
-    required IconData icon,
-    required Color color,
-    required String route,
-    required String description,
-  }) {
-    final hasPending = count > 0;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05 * 255),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        border: Border.all(
-          color: hasPending ? color.withValues(alpha: 0.3 * 255) : Colors.grey.shade200,
-          width: hasPending ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1 * 255),
-                  borderRadius: BorderRadius.circular(10),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
                 ),
-                child: Icon(icon, color: color, size: 24),
+                textAlign: TextAlign.center,
               ),
-              const Spacer(),
-              if (hasPending)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '$count',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF1A202C),
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            description,
-            style: TextStyle(
-              fontSize: 13,
-              color: Colors.grey[600],
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: () => Navigator.pushNamed(context, route),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: hasPending ? color : Colors.grey[300],
-                foregroundColor: hasPending ? Colors.white : Colors.grey[600],
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: color.withOpacity(0.8),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
                 ),
+                textAlign: TextAlign.center,
               ),
-              child: Text(hasPending ? 'Voir ($count)' : 'Aucun en attente'),
             ),
           ),
         ],
       ),
     );
   }
+
+
 
   Widget _buildQuickManagementSection(bool isMobile, bool isTablet) {
     final crossAxisCount = isMobile ? 2 : (isTablet ? 3 : 4);
@@ -716,7 +627,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               icon: Icons.group,
               color: const Color(0xFF2196F3),
               route: '/admin/users',
-              count: adminProvider.allUsers.length + adminProvider.allSimpleUsers.length,
+              count: adminProvider.allUsers.length + adminProvider.allAgents.length + adminProvider.allOwners.length,
             ),
             _buildUserManagementCard(
               title: 'Agents',
@@ -767,6 +678,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
@@ -796,24 +708,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1A202C),
+            const SizedBox(height: 10),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A202C),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              style: TextStyle(
-                fontSize: 13,
-                color: Colors.grey[600],
+            const SizedBox(height: 2),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey[600],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Text(
@@ -1038,6 +960,57 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSecondaryMetric({
+    required IconData icon,
+    required String value,
+    required String label,
+    required Color color,
+  }) {
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.15),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Icon(icon, color: color, size: 16),
+          ),
+          const SizedBox(height: 4),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: color.withOpacity(0.7),
+                  fontSize: 10,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
           ),
         ],
       ),

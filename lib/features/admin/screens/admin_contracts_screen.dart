@@ -1,7 +1,9 @@
 // lib/features/admin/screens/admin_contracts_screen.dart
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import'package:provider/provider.dart';
 import '../../../core/models/occupancy_contract.dart';
+import '../../../core/providers/occupancy_request_provider.dart';
 import 'admin_contract_detail_screen.dart';
 
 class AdminContractsScreen extends StatefulWidget {
@@ -17,11 +19,6 @@ class _AdminContractsScreenState extends State<AdminContractsScreen>
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
-  // Mock data for demonstration (will be replaced with actual API data)
-  List<OccupancyContract> _allContracts = [];
-  List<OccupancyContract> _pendingContracts = [];
-  bool _isLoading = false;
-
   @override
   void initState() {
     super.initState();
@@ -36,91 +33,18 @@ class _AdminContractsScreenState extends State<AdminContractsScreen>
     super.dispose();
   }
 
-  void _loadContracts() async {
-    setState(() => _isLoading = true);
-    
-    // Simulate API call - replace with actual service call
-    await Future.delayed(const Duration(seconds: 1));
-    
-    // Mock data
-    _allContracts = [
-      OccupancyContract(
-        id: 1,
-        propertyId: 1,
-        clientId: 101,
-        ownerId: 201,
-        agentId: 301,
-        startDate: DateTime.now().subtract(const Duration(days: 30)),
-        endDate: DateTime.now().add(const Duration(days: 335)),
-        contractUrl: 'https://example.com/contract1.pdf',
-        status: 'active',
-        amount: 150000,
-        paymentMethod: 'tmoney',
-        createdAt: DateTime.now().subtract(const Duration(days: 35)),
-        clientName: 'Jean Dupont',
-        clientPhone: '+228 90 00 00 00',
-        ownerName: 'Marie Kouma',
-        propertyTitle: 'Appartement T3 - Lomé',
-      ),
-      OccupancyContract(
-        id: 2,
-        propertyId: 2,
-        clientId: 102,
-        ownerId: 202,
-        startDate: DateTime.now().add(const Duration(days: 7)),
-        contractUrl: null,
-        status: 'pending',
-        amount: 200000,
-        paymentMethod: 'flooz',
-        createdAt: DateTime.now().subtract(const Duration(days: 2)),
-        clientName: 'Pierre Agoro',
-        clientPhone: '+228 91 11 11 11',
-        ownerName: 'Jean-Baptiste Mensah',
-        propertyTitle: 'Maison individuelle - Kara',
-      ),
-      OccupancyContract(
-        id: 3,
-        propertyId: 3,
-        clientId: 103,
-        ownerId: 203,
-        startDate: DateTime.now().subtract(const Duration(days: 90)),
-        endDate: DateTime.now().add(const Duration(days: 275)),
-        contractUrl: 'https://example.com/contract3.pdf',
-        status: 'active',
-        amount: 300000,
-        paymentMethod: 'bank',
-        createdAt: DateTime.now().subtract(const Duration(days: 95)),
-        clientName: 'Aminata Sam',
-        ownerName: 'Koffi Attiogbé',
-        propertyTitle: 'Villa - Sokodé',
-      ),
-      OccupancyContract(
-        id: 4,
-        propertyId: 4,
-        clientId: 104,
-        ownerId: 204,
-        agentId: 302,
-        startDate: DateTime.now().subtract(const Duration(days: 180)),
-        endDate: DateTime.now().add(const Duration(days: 185)),
-        contractUrl: 'https://example.com/contract4.pdf',
-        status: 'expired',
-        amount: 100000,
-        paymentMethod: 'tmoney',
-        createdAt: DateTime.now().subtract(const Duration(days: 185)),
-        clientName: ' Kodjo Agbéti',
-        ownerName: 'Assétou Diallo',
-        propertyTitle: 'Studio - Agoé',
-      ),
-    ];
-
-    _pendingContracts = _allContracts.where((c) => c.isPending).toList();
-    setState(() => _isLoading = false);
+  void _loadContracts() {
+    context.read<OccupancyRequestProvider>().fetchAllContractsAdmin();
   }
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
+
+    final occupancyProvider = context.watch<OccupancyRequestProvider>();
+    final allContracts = occupancyProvider.allContracts;
+    final isLoading = occupancyProvider.isLoading;
 
     return Scaffold(
       appBar: AppBar(
@@ -189,15 +113,18 @@ class _AdminContractsScreenState extends State<AdminContractsScreen>
           ),
         ),
       ),
-      body: _isLoading
+      body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : TabBarView(
               controller: _tabController,
               children: [
-                _buildContractList(_allContracts, 'all'),
-                _buildContractList(_pendingContracts, 'pending'),
+                _buildContractList(allContracts, 'all'),
                 _buildContractList(
-                  _allContracts.where((c) => c.isActive).toList(),
+                   allContracts.where((c) => c.isPending).toList(), 
+                   'pending'
+                ),
+                _buildContractList(
+                  allContracts.where((c) => c.isActive).toList(),
                   'active',
                 ),
               ],

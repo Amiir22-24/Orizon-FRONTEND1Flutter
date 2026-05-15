@@ -106,7 +106,7 @@ class NotificationModel {
       case 'PaymentReceived':
         return '/payments';
       case 'AgentCommission':
-        return '/agent/commissions';
+        return '/agent/dashboard';
       case 'SubscriptionExpiring':
         return '/subscription';
       case 'WithdrawalProcessed':

@@ -8,17 +8,9 @@ import '../models/monthly_growth.dart';
 import 'package:image_picker/image_picker.dart';
 
 class AdminService {
-  Future<Map<String, dynamic>> createAgent(Map<String, dynamic> data) async {
-    try {
-      final response = await ApiService.post('/admin/agents', data: data);
-      return response.data;
-    } catch (e) {
-      throw Exception('Erreur création agent: $e');
-    }
-  }
   Future<Map<String, dynamic>> getDashboard() async {
     try {
-      final response = await ApiService.get('/admin/dashboard');
+      final response = await ApiService.get('/admin/dashboard/stats');
       return response.data;
     } catch (e) {
       throw Exception('Erreur lors de la récupération du tableau de bord: $e');
@@ -27,103 +19,74 @@ class AdminService {
 
   Future<List<User>> getPendingAgents() async {
     try {
-      final response = await ApiService.get('/admin/users', params: {
-        'type': 'agent',
-        'status': 'pending',
-      });
+      final response = await ApiService.get('/admin/users', params: {'type': 'agent', 'status': 'pending'});
       final data = response.data;
-
-
-
       
       if (data is Map && data['success'] == true) {
-        // Handle different response formats
         try {
-
           final usersData = data['data']['users']['data'] as List;
           return usersData.map((json) => User.fromJson(json)).toList();
         } catch (e) {
-
-          // Try alternate format
           if (data['data'] is List) {
-
             return (data['data'] as List).map((json) => User.fromJson(json)).toList();
-          }
-          if (data['data'] is Map && data['data']['users'] is List) {
-
-            return (data['data']['users'] as List).map((json) => User.fromJson(json)).toList();
           }
         }
       }
-
       return [];
     } catch (e) {
-
       throw Exception('Erreur lors de la récupération des agents en attente: $e');
     }
   }
 
   Future<List<User>> getPendingOwners() async {
     try {
-      final response = await ApiService.get('/admin/users', params: {
-        'type': 'owner',
-        'status': 'pending',
-      });
+      final response = await ApiService.get('/admin/users', params: {'type': 'owner', 'status': 'pending'});
       final data = response.data;
-
-
-
       
       if (data is Map && data['success'] == true) {
-        // Handle different response formats
         try {
-
           final usersData = data['data']['users']['data'] as List;
           return usersData.map((json) => User.fromJson(json)).toList();
         } catch (e) {
-
-          // Try alternate format
           if (data['data'] is List) {
-
             return (data['data'] as List).map((json) => User.fromJson(json)).toList();
-          }
-          if (data['data'] is Map && data['data']['users'] is List) {
-
-            return (data['data']['users'] as List).map((json) => User.fromJson(json)).toList();
           }
         }
       }
-
       return [];
     } catch (e) {
-
       throw Exception('Erreur lors de la récupération des propriétaires en attente: $e');
     }
   }
 
-  Future<Map<String, dynamic>> getPendingValidations() async {
+  Future<Map<String, dynamic>> getPendingValidations({int perPage = 20}) async {
     try {
-      final response = await ApiService.get('/admin/pending-validations');
-
+      final response = await ApiService.get('/admin/pending-validations', params: {'per_page': perPage.toString()});
+      final data = response.data;
       
-      // L'API retourne { "success": true, "data": { "properties": [...], "agents": [...], "owners": [...] } }
-      // On doit retourner response.data['data'] pour avoir directement les listes
-      if (response.data is Map && response.data['data'] != null) {
-        return response.data['data'] as Map<String, dynamic>;
+      if (data is Map && data['success'] == true) {
+        return {
+          'validations': data['data'] ?? [],
+          'stats': {
+            'total_pending': data['stats']?['total_pending'] ?? 0,
+            'total_rejected': data['stats']?['total_rejected'] ?? 0,
+            'auto_validated_today': data['stats']?['auto_validated_today'] ?? 0,
+          }
+        };
       }
-      
-      // Fallback: retourner directement response.data si le format est différent
-      return response.data;
+      return {
+        'validations': [],
+        'stats': {'total_pending': 0, 'total_rejected': 0, 'auto_validated_today': 0}
+      };
     } catch (e) {
-
       throw Exception('Erreur lors de la récupération des validations en attente: $e');
     }
   }
 
   Future<Map<String, dynamic>> validateAgent(int agentId, {String? action, String? notes}) async {
     try {
-      final response = await ApiService.post('/admin/agents/$agentId/validate', data: {
-        'action': action ?? 'validate',
+      final response = await ApiService.put('/admin/users/$agentId/status', data: {
+        'status': action == 'approve' ? 'validated' : 'rejected',
         if (notes != null) 'notes': notes,
       });
       return response.data;
@@ -134,8 +97,8 @@ class AdminService {
 
   Future<Map<String, dynamic>> validateOwner(int ownerId, {String? action, String? notes}) async {
     try {
-      final response = await ApiService.post('/admin/owners/$ownerId/validate', data: {
-        'action': action ?? 'validate',
+      final response = await ApiService.put('/admin/users/$ownerId/status', data: {
+        'status': action == 'approve' ? 'validated' : 'rejected',
         if (notes != null) 'notes': notes,
       });
       return response.data;
@@ -146,19 +109,11 @@ class AdminService {
 
   Future<Map<String, dynamic>> validateProperty(int propertyId, int stars) async {
     try {
-
-      final response = await ApiService.post(
-        '/admin/properties/$propertyId/validate',
-        data: {
-          'action': 'validate',
-          'stars': stars,
-        },
-      );
-
+      final response = await ApiService.put('/admin/properties/$propertyId/validate', data: {
+        'stars': stars,
+      });
       return response.data;
     } catch (e) {
-
-      print('DEBUG validateProperty response: ${(e as dynamic).response?.data}');
       throw Exception('Erreur lors de la validation de la propriété: $e');
     }
   }
@@ -177,19 +132,13 @@ class AdminService {
 
   Future<List<Property>> getAllProperties({String? status}) async {
     try {
-      // ApiService.get attend Map<String, dynamic>? donc on utilise null si pas de params
+      // Utiliser l'endpoint unique consolidé pour l'admin
+      const endpoint = '/admin/properties/all';
       final params = status != null ? {'status': status} : null;
-      // Utiliser la bonne URL du backend
-      final endpoint = status == 'validated' ? '/admin/properties/validated' : '/admin/properties/all';
-      
 
       final response = await ApiService.get(endpoint, params: params);
-      
-
-
-
-      
       final data = response.data;
+
       
       // Si data est null ou vide
       if (data == null || (data is String && data.isEmpty)) {
@@ -197,41 +146,25 @@ class AdminService {
         return [];
       }
       
-      // Le backend retourne: { "success": true, "data": { "properties": { "current_page": 1, "data": [...], ... }, "statistics": {...} } }
       if (data is Map && data['success'] == true && data['data'] != null) {
-        try {
-          final dataMap = _toStringMap(data['data']);
-          
-          // Le format est data.properties.data (propriétés paginées)
-          if (dataMap['properties'] != null) {
-            final propertiesData = dataMap['properties']['data'] as List;
-
-            return propertiesData
-                .where((json) => json != null && json is Map)
-                .map((json) {
-
-                  return Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json)));
-                })
-                .toList();
-          }
-          
-          // Fallback: si properties n'existe pas, essayer data directement
-          if (dataMap['data'] is List) {
-            final propertiesList = dataMap['data'] as List;
-
-            return propertiesList
-                .where((json) => json != null && json is Map)
-                .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
-                .toList();
-          }
-        } catch (e) {
-
+        final dataMap = _toStringMap(data['data']);
+        if (dataMap['properties'] != null && dataMap['properties']['data'] is List) {
+          final propertiesData = dataMap['properties']['data'] as List;
+          return propertiesData
+              .where((json) => json != null && json is Map)
+              .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
+              .toList();
+        }
+        if (dataMap['data'] is List) {
+          return (dataMap['data'] as List)
+              .where((json) => json != null && json is Map)
+              .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
+              .toList();
         }
       }
-
-
       return [];
     } catch (e) {
+
 
       try {
         print('DEBUG ERROR getAllProperties - Status: ${(e as dynamic).response?.statusCode}');
@@ -300,6 +233,9 @@ return {
       'status': data['status'] ?? 'pending',
       'created_at': data['created_at'],
       'updated_at': data['updated_at'],
+      'quality_score': data['quality_score'],
+      'quality_label': data['quality_label'],
+      'was_auto_validated': data['was_auto_validated'] ?? false,
     };
   }
 
@@ -373,20 +309,19 @@ return {
 
   // ========== WITHDRAWALS ==========
 
-  Future<List<Map<String, dynamic>>> getWithdrawals({String? status}) async {
+  Future<List<Map<String, dynamic>>> getWithdrawals({String? status, int perPage = 20}) async {
     try {
-      final params = status != null ? {'status': status} : null;
+      final params = <String, dynamic>{'per_page': perPage.toString()};
+      if (status != null) params['status'] = status;
+      
       final response = await ApiService.get('/admin/withdrawals', params: params);
       final data = response.data;
 
-
       
       if (data is List) {
-
         return List<Map<String, dynamic>>.from(data);
       }
       if (data is Map && data['data'] is List) {
-
         return List<Map<String, dynamic>>.from(data['data']);
       }
 
@@ -419,16 +354,8 @@ return {
 
   // ========== REJECT METHODS ==========
 
-  Future<Map<String, dynamic>> rejectAgent(int agentId, {String? reason}) async {
-    try {
-      final response = await ApiService.post('/admin/agents/$agentId/reject', data: {
-        if (reason != null) 'reason': reason,
-      });
-      return response.data;
-    } catch (e) {
-      throw Exception('Erreur lors du rejet de l\'agent: $e');
-    }
-  }
+// REMOVED rejectAgent - Auto-validation no reject
+  Future<Map<String, dynamic>> rejectAgent(int agentId, {String? reason}) async => {'success': false};
 
   Future<Map<String, dynamic>> rejectOwner(int ownerId, {String? reason}) async {
     try {
@@ -463,42 +390,55 @@ return {
 
   // ========== ALL USERS ==========
 
-  Future<List<User>> getAllUsers({String? status, String? type}) async {
+  Future<Map<String, dynamic>> getAllUsers({String? status, String? type, int perPage = 20}) async {
     try {
-      final params = <String, dynamic>{};
+      final params = <String, dynamic>{'per_page': perPage.toString()};
       if (status != null) params['status'] = status;
       if (type != null) params['type'] = type;
       
       final response = await ApiService.get('/admin/users', params: params);
       final data = response.data;
       
+      List<User> users = [];
+      Map<String, dynamic> stats = {};
+      
       if (data is Map && data['success'] == true) {
+        // Extraire les utilisateurs
         try {
           final usersData = data['data']['users']['data'] as List;
-          return usersData.map((json) => User.fromJson(json)).toList();
+          users = usersData.map((json) => User.fromJson(json)).toList();
         } catch (e) {
           if (data['data'] is List) {
-            return (data['data'] as List).map((json) => User.fromJson(json)).toList();
+            users = (data['data'] as List).map((json) => User.fromJson(json)).toList();
           }
           if (data['data'] is Map && data['data']['users'] is List) {
-            return (data['data']['users'] as List).map((json) => User.fromJson(json)).toList();
+            users = (data['data']['users'] as List).map((json) => User.fromJson(json)).toList();
           }
+        }
+        
+        // Extraire les stats si disponibles
+        if (data['stats'] != null) {
+          stats = data['stats'] as Map<String, dynamic>;
         }
       }
       if (data is List) {
-        return data.map((json) => User.fromJson(json)).toList();
+        users = data.map((json) => User.fromJson(json)).toList();
       }
-      return [];
+      
+      return {
+        'users': users,
+        'stats': stats,
+        'total': users.length,
+      };
     } catch (e) {
-
       throw Exception('Erreur lors de la récupération des utilisateurs: $e');
     }
   }
 
-  Future<List<User>> getAllAgents() async {
+  Future<List<User>> getAllAgents({int perPage = 20}) async {
     try {
       // Utiliser l'endpoint spécifique pour les agents validés
-      final response = await ApiService.get('/admin/users/agents', params: {'status': 'validated'});
+      final response = await ApiService.get('/admin/agents', params: {'per_page': perPage.toString()});
       final data = response.data;
 
       
@@ -525,21 +465,16 @@ return {
     }
   }
 
-  Future<List<User>> getAllOwners() async {
+  Future<List<User>> getAllOwners({int perPage = 20}) async {
     try {
       // Utiliser l'endpoint spécifique pour les propriétaires validés
-      final response = await ApiService.get('/admin/users/owners', params: {'status': 'validated'});
+      final response = await ApiService.get('/admin/owners', params: {'per_page': perPage.toString()});
       final data = response.data;
-
-      
       if (data is Map && data['success'] == true) {
         try {
-          // L'API retourne un format paginé: { "success": true, "data": { "current_page": 1, "data": [...], ... } }
           final ownersData = data['data']['data'] as List;
           return ownersData.map((json) => User.fromJson(json)).toList();
         } catch (e) {
-
-          // Fallback: essayer data['data'] directement si c'est une liste
           if (data['data'] is List) {
             return (data['data'] as List).map((json) => User.fromJson(json)).toList();
           }
@@ -550,44 +485,7 @@ return {
       }
       return [];
     } catch (e) {
-
       throw Exception('Erreur lors de la récupération des propriétaires: $e');
-    }
-  }
-
-  // ========== SIMPLE USERS ==========
-
-  Future<List<User>> getAllSimpleUsers() async {
-    try {
-      // Utiliser l'endpoint pour les utilisateurs simples (user_type = "user")
-      final response = await ApiService.get('/admin/users', params: {'type': 'user'});
-      final data = response.data;
-
-      
-      if (data is Map && data['success'] == true) {
-        try {
-          // L'API retourne: { "success": true, "data": { "users": { "data": [...], ... } } }
-          final usersData = data['data']['users']['data'] as List;
-          return usersData.map((json) => User.fromJson(json)).toList();
-        } catch (e) {
-
-          // Fallback: essayer data['data']['users'] directement
-          if (data['data'] is Map && data['data']['users'] is List) {
-            return (data['data']['users'] as List).map((json) => User.fromJson(json)).toList();
-          }
-          // Fallback: essayer data['data'] directement si c'est une liste
-          if (data['data'] is List) {
-            return (data['data'] as List).map((json) => User.fromJson(json)).toList();
-          }
-        }
-      }
-      if (data is List) {
-        return data.map((json) => User.fromJson(json)).toList();
-      }
-      return [];
-    } catch (e) {
-
-      throw Exception('Erreur lors de la récupération des utilisateurs simples: $e');
     }
   }
 
@@ -597,6 +495,117 @@ return {
       return response.data;
     } catch (e) {
       throw Exception('Erreur lors de la mise à jour du statut: $e');
+    }
+  }
+
+  // ========== CREATE USERS ==========
+
+  Future<Map<String, dynamic>> createOwner(Map<String, dynamic> ownerData) async {
+    try {
+      final response = await ApiService.post('/admin/owners', data: ownerData);
+      return response.data;
+    } catch (e) {
+      throw Exception('Erreur lors de la création du propriétaire: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>> createAgent(Map<String, dynamic> agentData) async {
+    try {
+      final response = await ApiService.post('/admin/agents', data: agentData);
+      return response.data;
+    } catch (e) {
+      throw Exception('Erreur lors de la création de l\'agent: $e');
+    }
+  }
+
+  // ========== PROPERTY MANAGEMENT ==========
+
+  Future<Property> getPropertyDetail(int propertyId) async {
+    try {
+      final response = await ApiService.get('/admin/properties/$propertyId');
+      final data = response.data;
+      
+      if (data is Map && data['success'] == true && data['data'] != null) {
+        return Property.fromJson(_convertApiJsonToPropertyJson(data['data']));
+      }
+      throw Exception('Format de réponse invalide');
+    } catch (e) {
+      throw Exception('Erreur lors de la récupération du détail de la propriété: $e');
+    }
+  }
+
+  Future<List<Property>> getNewProperties() async {
+    try {
+      final response = await ApiService.get('/admin/properties/new');
+      final data = response.data;
+      
+      if (data is Map && data['success'] == true && data['data'] != null) {
+        final dataMap = _toStringMap(data['data']);
+        if (dataMap['properties'] is List) {
+          final propertiesData = dataMap['properties'] as List;
+          return propertiesData
+              .where((json) => json != null && json is Map)
+              .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
+              .toList();
+        }
+        if (dataMap['data'] is List) {
+          return (dataMap['data'] as List)
+              .where((json) => json != null && json is Map)
+              .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
+              .toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      throw Exception('Erreur lors de la récupération des nouvelles propriétés: $e');
+    }
+  }
+
+  Future<List<Property>> getRejectedProperties() async {
+    try {
+      final response = await ApiService.get('/admin/properties/rejected');
+      final data = response.data;
+      
+      if (data is Map && data['success'] == true && data['data'] != null) {
+        final dataMap = _toStringMap(data['data']);
+        if (dataMap['properties'] is List) {
+          final propertiesData = dataMap['properties'] as List;
+          return propertiesData
+              .where((json) => json != null && json is Map)
+              .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
+              .toList();
+        }
+        if (dataMap['data'] is List) {
+          return (dataMap['data'] as List)
+              .where((json) => json != null && json is Map)
+              .map((json) => Property.fromJson(_convertApiJsonToPropertyJson(_toStringMap(json))))
+              .toList();
+        }
+      }
+      return [];
+    } catch (e) {
+      throw Exception('Erreur lors de la récupération des propriétés rejetées: $e');
+    }
+  }
+
+  // ========== NOTIFICATIONS ==========
+
+  Future<List<Map<String, dynamic>>> getPropertyNotifications({int perPage = 20}) async {
+    try {
+      final response = await ApiService.get('/admin/properties/notifications', params: {'per_page': perPage.toString()});
+      final data = response.data;
+      
+      if (data is Map && data['success'] == true && data['data'] != null) {
+        if (data['data'] is List) {
+          return List<Map<String, dynamic>>.from(data['data']);
+        }
+      }
+      if (data is List) {
+        return List<Map<String, dynamic>>.from(data);
+      }
+      return [];
+    } catch (e) {
+      throw Exception('Erreur lors de la récupération des notifications: $e');
     }
   }
 

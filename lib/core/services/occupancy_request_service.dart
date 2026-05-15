@@ -5,6 +5,9 @@
 
 import 'api_service.dart';
 import '../models/occupancy_request.dart';
+import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class OccupancyRequestService {
   /// Créer une nouvelle demande d'occupation
@@ -12,26 +15,67 @@ class OccupancyRequestService {
     required int propertyId,
     required int clientId,
     int? agentId,
+    int? ownerId,
     String? message,
+    XFile? contractFile,
   }) async {
     try {
-      final response = await ApiService.post('/occupancy-requests', data: {
-        'property_id': propertyId,
-        'client_id': clientId,
-        if (agentId != null) 'agent_id': agentId,
-        if (message != null) 'message': message,
-      });
+      dynamic data;
+      if (contractFile != null) {
+        MultipartFile multipartFile;
+        
+        if (kIsWeb) {
+          final bytes = await contractFile.readAsBytes();
+          multipartFile = MultipartFile.fromBytes(
+            bytes,
+            filename: contractFile.name,
+          );
+        } else {
+          multipartFile = await MultipartFile.fromFile(
+            contractFile.path,
+            filename: contractFile.name,
+          );
+        }
 
-      if (response.statusCode == 201) {
-        final data = response.data;
-        if (data['success'] == true && data['data'] != null) {
-          return OccupancyRequest.fromJson(data['data']);
+        data = FormData.fromMap({
+          'property_id': propertyId,
+          'client_id': clientId,
+          if (agentId != null) 'agent_id': agentId,
+          if (ownerId != null) 'owner_id': ownerId,
+          if (message != null) 'message': message,
+          'start_date': DateTime.now().add(const Duration(days: 1)).toIso8601String(),
+          'end_date': DateTime.now().add(const Duration(days: 365)).toIso8601String(),
+          'contract_file': multipartFile,
+        });
+      } else {
+        data = {
+          'property_id': propertyId,
+          'client_id': clientId,
+          if (agentId != null) 'agent_id': agentId,
+          if (ownerId != null) 'owner_id': ownerId,
+          if (message != null) 'message': message,
+          'start_date': DateTime.now().add(const Duration(days: 1)).toIso8601String(),
+          'end_date': DateTime.now().add(const Duration(days: 365)).toIso8601String(),
+        };
+      }
+
+      final response = await ApiService.post('/occupancy-requests', data: data);
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        final responseData = response.data;
+        if (responseData['success'] == true && responseData['data'] != null) {
+          return OccupancyRequest.fromJson(responseData['data']);
         }
       }
 
-      return null;
+      throw Exception('Erreur serveur (${response.statusCode}): ${response.data['message'] ?? 'Réponse inattendue'}');
+    } on DioException catch (e) {
+      final message = e.response?.data != null && e.response?.data['message'] != null
+          ? e.response?.data['message']
+          : e.message;
+      throw Exception('Erreur de soumission: $message');
     } catch (e) {
-      return null;
+      throw Exception('Erreur inattendue: $e');
     }
   }
 

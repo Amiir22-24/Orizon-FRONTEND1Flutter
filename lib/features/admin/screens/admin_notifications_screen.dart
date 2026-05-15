@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../../../core/providers/notification_provider.dart';
 import '../../../core/models/notification.dart';
-import '../screens/admin_validations_screen.dart';
+import '../screens/admin_users_screen.dart';
 import '../screens/admin_properties_screen.dart';
 import '../screens/admin_contracts_screen.dart';
 import '../screens/admin_transactions_screen.dart';
@@ -226,7 +226,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen>
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const AdminValidationsScreen(initialTab: 'agents'),
+            builder: (_) => const AdminUsersScreen(initialIndex: 2),
           ),
         );
         break;
@@ -234,7 +234,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen>
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => const AdminValidationsScreen(initialTab: 'owners'),
+            builder: (_) => const AdminUsersScreen(initialIndex: 3),
           ),
         );
         break;

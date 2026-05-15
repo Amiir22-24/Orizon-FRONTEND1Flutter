@@ -7,7 +7,7 @@ class OwnerService {
   // Get owner dashboard
   Future<Map<String, dynamic>> getDashboard() async {
     try {
-      final response = await ApiService.get('/owner/dashboard');
+final response = await ApiService.get('/dashboard/stats');
 
       if (response.statusCode == 200) {
         final data = response.data;

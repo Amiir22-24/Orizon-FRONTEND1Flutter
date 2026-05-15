@@ -44,6 +44,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           _successMessage =
               'Un email de réinitialisation a été envoyé à votre adresse.';
         });
+        
+        // Navigation optionnelle si l'utilisateur doit entrer un code manuellement
+        // Future.delayed(const Duration(seconds: 2), () {
+        //   if (mounted) {
+        //     Navigator.pushNamed(
+        //       context, 
+        //       '/reset-password', 
+        //       arguments: {'email': _emailController.text.trim()}
+        //     );
+        //   }
+        // });
       } else {
         setState(() {
           _errorMessage = context.read<AuthProvider>().errorMessage ??

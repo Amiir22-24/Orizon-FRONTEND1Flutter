@@ -10,12 +10,7 @@ class AdminProvider with ChangeNotifier {
   final AdminService _adminService = AdminService();
   final TransactionService _transactionService = TransactionService();
 
-  bool _isCreatingAgent = false;
-
   Map<String, dynamic> _dashboard = {};
-  // NOTE: Après l'auto-validation des propriétés (Janvier 2025),
-  // les propriétés n'ont plus besoin de validation Admin
-  // On garde cette liste vide ou pour d'autres validations futures si nécessaire
   List<dynamic> _pendingValidations = [];
   List<User> _pendingAgents = [];
   List<User> _pendingOwners = [];
@@ -23,7 +18,7 @@ class AdminProvider with ChangeNotifier {
   List<User> _allUsers = [];
   List<User> _allAgents = [];
   List<User> _allOwners = [];
-  List<User> _allSimpleUsers = [];
+  List<Map<String, dynamic>> _withdrawals = [];
   
   // Transaction management
   List<Transaction> _allTransactions = [];
@@ -31,6 +26,10 @@ class AdminProvider with ChangeNotifier {
   TransactionStats? _transactionStats;
   
   bool _isLoading = false;
+  bool _isDashboardLoading = false;
+  bool _isUsersLoading = false;
+  bool _isPropertiesLoading = false;
+  bool _isTransactionsLoading = false;
   String? _errorMessage;
 
   Map<String, dynamic> get dashboard => _dashboard;
@@ -41,106 +40,96 @@ class AdminProvider with ChangeNotifier {
   List<User> get allUsers => _allUsers;
   List<User> get allAgents => _allAgents;
   List<User> get allOwners => _allOwners;
-  List<User> get allSimpleUsers => _allSimpleUsers;
+  List<Map<String, dynamic>> get withdrawals => _withdrawals;
   List<Transaction> get allTransactions => _allTransactions;
   List<Transaction> get pendingTransactions => _pendingTransactions;
   TransactionStats? get transactionStats => _transactionStats;
-  bool get isLoading => _isLoading;
+  bool get isLoading => _isLoading || _isDashboardLoading || _isUsersLoading || _isPropertiesLoading || _isTransactionsLoading;
+  bool get isDashboardLoading => _isDashboardLoading;
+  bool get isUsersLoading => _isUsersLoading;
+  bool get isPropertiesLoading => _isPropertiesLoading;
+  bool get isTransactionsLoading => _isTransactionsLoading;
   String? get errorMessage => _errorMessage;
 
+  // ========== DASHBOARD ==========
+
   Future<void> fetchDashboard() async {
-    _isLoading = true;
+    _isDashboardLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final rawDashboard = await _adminService.getDashboard();
 
-      
-      // Transformer les données de l'API dans le format attendu par l'interface
-      // L'API retourne: { "data": { "users": { ... }, "properties": { ... }, "pending_validations": { ... } } }
-      final data = rawDashboard['data'] as Map<String, dynamic>? ?? {};
-      
-      // Extraire les valeurs imbriquées manuellement
-      final usersData = data['users'] as Map<String, dynamic>? ?? {};
-      final propertiesData = data['properties'] as Map<String, dynamic>? ?? {};
-      final pendingData = data['pending_validations'] as Map<String, dynamic>? ?? {};
-      
-      _dashboard = {
-        'total_users': _getNestedInt(usersData, 'total'),
-        'total_agents': _getNestedInt(usersData, 'agents'),
-        'total_owners': _getNestedInt(usersData, 'owners'),
-        'total_properties': _getNestedInt(propertiesData, 'total'),
-        'pending_agents': _getNestedInt(pendingData, 'agents'),
-        'pending_owners': _getNestedInt(pendingData, 'owners'),
-        'pending_properties': _getNestedInt(pendingData, 'properties'),
-        // Garder les données brutes aussi
-        'raw_data': rawDashboard,
-      };
-      
-
+      if (rawDashboard['success'] == true && rawDashboard['data'] != null) {
+        final data = rawDashboard['data'] as Map<String, dynamic>;
+        
+        _dashboard = {
+          'total_users': _safeInt(data['total_users']) ?? 0,
+          'total_agents': _safeInt(data['total_agents']) ?? 0,
+          'total_owners': _safeInt(data['total_owners']) ?? 0,
+          'total_properties': _safeInt(data['total_properties']) ?? 0,
+          'total_validated_properties': _safeInt(data['total_validated_properties']) ?? 0,
+          'total_pending_properties': _safeInt(data['total_pending_properties']) ?? 0,
+          'total_rejected_properties': _safeInt(data['total_rejected_properties']) ?? 0,
+          'total_auto_validated': _safeInt(data['total_auto_validated']) ?? 0,
+          'total_inactive_users': _safeInt(data['total_inactive_users']) ?? 0,
+          'total_pending_requests': _safeInt(data['total_pending_requests']) ?? 0,
+          'average_property_rating': _safeDouble(data['average_property_rating']) ?? 0.0,
+          'properties_by_quality': data['properties_by_quality'] ?? {},
+          'raw_data': rawDashboard,
+        };
+      } else {
+        _dashboard = {};
+      }
     } catch (e) {
-
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isDashboardLoading = false;
       notifyListeners();
     }
   }
 
-  int _getNestedInt(Map<String, dynamic> data, String key) {
-    final value = data[key];
-    if (value == null) return 0;
-    if (value is int) return value;
-    if (value is double) return value.toInt();
-    if (value is String) {
-      return int.tryParse(value) ?? 0;
-    }
-    return 0;
+  // Safe parsing helpers
+  int? _safeInt(dynamic val) {
+    if (val == null) return null;
+    if (val is int) return val;
+    if (val is String) return int.tryParse(val);
+    if (val is num) return val.toInt();
+    return null;
   }
 
+  double? _safeDouble(dynamic val) {
+    if (val == null) return null;
+    if (val is double) return val;
+    if (val is String) return double.tryParse(val);
+    if (val is num) return val.toDouble();
+    return null;
+  }
+
+  // ========== PENDING VALIDATIONS ==========
+
   Future<void> fetchPendingValidations() async {
-    _isLoading = true;
+    _isPropertiesLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      // L'API retourne agents et owners dans la même réponse
-      final validations = await _adminService.getPendingValidations();
-      
-      print('DEBUG fetchPendingValidations - validations keys: ${validations.keys.toList()}');
-      
-      // Extraire les propriétés (toujours une liste)
-      _pendingValidations = (validations['properties'] as List?) ?? [];
-
-      
-      // Extraire les agents et les convertir en User
-      final agentsFromApi = (validations['agents'] as List?) ?? [];
-      _pendingAgents = agentsFromApi.map((json) {
-
-        return User.fromJson(json);
-      }).toList();
-
-      
-      // Extraire les propriétaires et les convertir en User
-      final ownersFromApi = (validations['owners'] as List?) ?? [];
-      _pendingOwners = ownersFromApi.map((json) {
-
-        return User.fromJson(json);
-      }).toList();
-
-      
+      final result = await _adminService.getPendingValidations();
+      _pendingValidations = result['validations'] ?? [];
     } catch (e) {
-
       _errorMessage = e.toString();
+      _pendingValidations = [];
     } finally {
-      _isLoading = false;
+      _isPropertiesLoading = false;
       notifyListeners();
     }
   }
 
+  // ========== PENDING AGENTS & OWNERS ==========
+
   Future<void> fetchPendingAgents() async {
-    _isLoading = true;
+    _isUsersLoading = true;
     _errorMessage = null;
     notifyListeners();
 
@@ -149,13 +138,13 @@ class AdminProvider with ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isUsersLoading = false;
       notifyListeners();
     }
   }
 
   Future<void> fetchPendingOwners() async {
-    _isLoading = true;
+    _isUsersLoading = true;
     _errorMessage = null;
     notifyListeners();
 
@@ -164,31 +153,17 @@ class AdminProvider with ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isUsersLoading = false;
       notifyListeners();
     }
   }
 
-  bool get isCreatingAgent => _isCreatingAgent;
+  // ========== VALIDATION ACTIONS ==========
 
-  Future<bool> createAgent(Map<String, dynamic> agentData) async {
-    _isCreatingAgent = true;
-    notifyListeners();
-
+  Future<bool> validateAgent(int agentId, {String? action, String? notes}) async {
     try {
-      final result = await _adminService.createAgent(agentData);
-      return result['success'] ?? false;
-    } finally {
-      _isCreatingAgent = false;
-      notifyListeners();
-    }
-  }
-
-  Future<bool> validateAgent(int agentId) async {
-    try {
-      final result = await _adminService.validateAgent(agentId);
+      final result = await _adminService.validateAgent(agentId, action: action, notes: notes);
       if (result['success'] ?? false) {
-        // Remove from pending list
         _pendingAgents.removeWhere((agent) => agent.id == agentId);
         notifyListeners();
       }
@@ -200,28 +175,11 @@ class AdminProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> validateOwner(int ownerId) async {
+  Future<bool> validateOwner(int ownerId, {String? action, String? notes}) async {
     try {
-      final result = await _adminService.validateOwner(ownerId);
+      final result = await _adminService.validateOwner(ownerId, action: action, notes: notes);
       if (result['success'] ?? false) {
-        // Remove from pending list
         _pendingOwners.removeWhere((owner) => owner.id == ownerId);
-        notifyListeners();
-      }
-      return result['success'] ?? false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<bool> validateProperty(int propertyId, int stars) async {
-    try {
-      final result = await _adminService.validateProperty(propertyId, stars);
-      if (result['success'] ?? false) {
-        // Remove from pending list
-        _pendingValidations.removeWhere((property) => property['id'] == propertyId);
         notifyListeners();
       }
       return result['success'] ?? false;
@@ -236,7 +194,6 @@ class AdminProvider with ChangeNotifier {
     try {
       final result = await _adminService.validateAgent(agentId, action: 'reject', notes: notes);
       if (result['success'] ?? false) {
-        // Remove from pending list
         _pendingAgents.removeWhere((agent) => agent.id == agentId);
         notifyListeners();
       }
@@ -252,7 +209,6 @@ class AdminProvider with ChangeNotifier {
     try {
       final result = await _adminService.validateOwner(ownerId, action: 'reject', notes: notes);
       if (result['success'] ?? false) {
-        // Remove from pending list
         _pendingOwners.removeWhere((owner) => owner.id == ownerId);
         notifyListeners();
       }
@@ -264,35 +220,20 @@ class AdminProvider with ChangeNotifier {
     }
   }
 
-  Future<bool> rejectProperty(int propertyId, {String? reason}) async {
-    try {
-      final result = await _adminService.rejectProperty(propertyId, reason: reason);
-      if (result['success'] ?? false) {
-        // Remove from pending list
-        _pendingValidations.removeWhere((property) => property['id'] == propertyId);
-        notifyListeners();
-      }
-      return result['success'] ?? false;
-    } catch (e) {
-      _errorMessage = e.toString();
-      notifyListeners();
-      return false;
-    }
-  }
+  // ========== PROPERTY MANAGEMENT ==========
 
   Future<void> fetchAllProperties({String? status}) async {
-    _isLoading = true;
+    _isPropertiesLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       _allProperties = await _adminService.getAllProperties(status: status);
-      // Trier les propriétés du plus récent au plus ancien
       _allProperties.sort((a, b) => (b.createdAt ?? DateTime.now()).compareTo(a.createdAt ?? DateTime.now()));
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isPropertiesLoading = false;
       notifyListeners();
     }
   }
@@ -301,7 +242,6 @@ class AdminProvider with ChangeNotifier {
     try {
       final result = await _adminService.deleteProperty(propertyId);
       if (result) {
-        // Remove from all properties list
         _allProperties.removeWhere((property) => property.id == propertyId);
         notifyListeners();
       }
@@ -313,23 +253,108 @@ class AdminProvider with ChangeNotifier {
     }
   }
 
-  void clearError() {
-    _errorMessage = null;
-    notifyListeners();
+  Future<Property?> getPropertyDetail(int propertyId) async {
+    try {
+      return await _adminService.getPropertyDetail(propertyId);
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return null;
+    }
   }
 
-  // ========== FETCH ALL USERS ==========
+  Future<List<Property>> getNewProperties() async {
+    try {
+      return await _adminService.getNewProperties();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return [];
+    }
+  }
+
+  Future<List<Property>> getRejectedProperties() async {
+    try {
+      return await _adminService.getRejectedProperties();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return [];
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getPropertyNotifications() async {
+    try {
+      return await _adminService.getPropertyNotifications();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return [];
+    }
+  }
+
+  // ========== PROPERTY VALIDATION (API v2) ==========
+
+  Future<List<Property>> fetchNewProperties() async {
+    try {
+      return await _adminService.getNewProperties();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return [];
+    }
+  }
+
+  Future<List<Property>> fetchRejectedProperties() async {
+    try {
+      return await _adminService.getRejectedProperties();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> validateProperty(int propertyId, int stars) async {
+    try {
+      final result = await _adminService.validateProperty(propertyId, stars);
+      if (result['success'] == true) {
+        notifyListeners();
+      }
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> rejectProperty(int propertyId, String reason) async {
+    try {
+      final result = await _adminService.rejectProperty(propertyId, reason: reason);
+      if (result['success'] == true) {
+        notifyListeners();
+      }
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  // ========== USER MANAGEMENT ==========
 
   Future<void> fetchAllUsers() async {
-    _isLoading = true;
+    _isUsersLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      // Charger tous les utilisateurs validés (agents + propriétaires)
-      _allUsers = await _adminService.getAllUsers(status: 'validated');
+      // Ne plus filtrer par 'validated' uniquement, charger tous les utilisateurs
+      final result = await _adminService.getAllUsers();
+      _allUsers = result['users'] ?? [];
       
-      // También cargar agentes y propietarios específicos para las pestañas
       await Future.wait([
         fetchAllAgents(),
         fetchAllOwners(),
@@ -337,13 +362,13 @@ class AdminProvider with ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isUsersLoading = false;
       notifyListeners();
     }
   }
 
   Future<void> fetchAllAgents() async {
-    _isLoading = true;
+    _isUsersLoading = true; // Still users category
     _errorMessage = null;
     notifyListeners();
 
@@ -352,13 +377,13 @@ class AdminProvider with ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isUsersLoading = false;
       notifyListeners();
     }
   }
 
   Future<void> fetchAllOwners() async {
-    _isLoading = true;
+    _isUsersLoading = true; // Still users category
     _errorMessage = null;
     notifyListeners();
 
@@ -367,71 +392,15 @@ class AdminProvider with ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isUsersLoading = false;
       notifyListeners();
     }
-  }
-
-  Future<void> fetchAllSimpleUsers() async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-
-    try {
-      // Extraire les utilisateurs simples depuis les données du dashboard
-      final simpleUsersFromDashboard = _extractSimpleUsersFromDashboard();
-
-      if (simpleUsersFromDashboard.isNotEmpty) {
-        _allSimpleUsers = simpleUsersFromDashboard;
-        print('DEBUG fetchAllSimpleUsers: ${_allSimpleUsers.length} utilisateurs chargés (depuis dashboard)');
-      } else {
-        // Fallback: essayer l'endpoint API
-        _allSimpleUsers = await _adminService.getAllSimpleUsers();
-        print('DEBUG fetchAllSimpleUsers: ${_allSimpleUsers.length} utilisateurs chargés (depuis API)');
-      }
-    } catch (e) {
-
-      _errorMessage = e.toString();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  List<User> _extractSimpleUsersFromDashboard() {
-    // Extraire les utilisateurs simples (user_type = "user") depuis les données du dashboard
-    final List<User> simpleUsers = [];
-
-    try {
-      final rawData = _dashboard['raw_data'];
-      if (rawData is Map<String, dynamic>) {
-        final data = rawData['data'] as Map<String, dynamic>? ?? {};
-        final recentActivities = data['recent_activities'] as Map<String, dynamic>? ?? {};
-        final users = recentActivities['users'] as List? ?? [];
-
-        for (var userJson in users) {
-          if (userJson is Map<String, dynamic>) {
-            final userType = userJson['user_type'] as String?;
-            if (userType == 'user') {
-              simpleUsers.add(User.fromJson(userJson));
-            }
-          }
-        }
-
-
-      }
-    } catch (e) {
-
-    }
-
-    return simpleUsers;
   }
 
   Future<bool> updateUserStatus(int userId, String status) async {
     try {
       final result = await _adminService.updateUserStatus(userId, status);
       if (result['success'] ?? false) {
-        // Refresh all users lists
         fetchAllUsers();
         fetchAllAgents();
         fetchAllOwners();
@@ -445,38 +414,90 @@ class AdminProvider with ChangeNotifier {
     }
   }
 
+  // ========== USER CREATION ==========
+
+  Future<Map<String, dynamic>> createOwner({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    try {
+      final result = await _adminService.createOwner({
+        'first_name': firstName,
+        'last_name': lastName,
+        'email': email,
+        'phone': phone,
+        'password': password,
+      });
+      if (result['success'] == true) {
+        await fetchAllOwners();
+        notifyListeners();
+      }
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> createAgent({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    try {
+      final result = await _adminService.createAgent({
+        'first_name': firstName,
+        'last_name': lastName,
+        'email': email,
+        'phone': phone,
+        'password': password,
+      });
+      if (result['success'] == true) {
+        await fetchAllAgents();
+        notifyListeners();
+      }
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
   // ========== TRANSACTION MANAGEMENT ==========
 
   Future<void> fetchAllTransactions({String? status}) async {
-    _isLoading = true;
+    _isTransactionsLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       _allTransactions = await _transactionService.getAllTransactions(status: status);
-
     } catch (e) {
-
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isTransactionsLoading = false;
       notifyListeners();
     }
   }
 
   Future<void> fetchPendingTransactions() async {
-    _isLoading = true;
+    _isTransactionsLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       _pendingTransactions = await _transactionService.getPendingTransactions();
-
     } catch (e) {
-
       _errorMessage = e.toString();
     } finally {
-      _isLoading = false;
+      _isTransactionsLoading = false;
       notifyListeners();
     }
   }
@@ -484,9 +505,8 @@ class AdminProvider with ChangeNotifier {
   Future<void> fetchTransactionStats() async {
     try {
       _transactionStats = await _transactionService.getTransactionStats();
-
     } catch (e) {
-
+      // Handle error silently
     }
   }
 
@@ -494,15 +514,12 @@ class AdminProvider with ChangeNotifier {
     try {
       final result = await _transactionService.verifyTransaction(transactionId, notes: notes);
       if (result['success'] == true) {
-        // Remove from pending list
         _pendingTransactions.removeWhere((tx) => tx.id == transactionId);
-        // Refresh all transactions
         await fetchAllTransactions();
         notifyListeners();
       }
       return result['success'] == true;
     } catch (e) {
-
       _errorMessage = e.toString();
       notifyListeners();
       return false;
@@ -513,13 +530,11 @@ class AdminProvider with ChangeNotifier {
     try {
       final result = await _transactionService.rejectTransaction(transactionId, reason: reason);
       if (result['success'] == true) {
-        // Remove from pending list
         _pendingTransactions.removeWhere((tx) => tx.id == transactionId);
         notifyListeners();
       }
       return result['success'] == true;
     } catch (e) {
-
       _errorMessage = e.toString();
       notifyListeners();
       return false;
@@ -530,7 +545,6 @@ class AdminProvider with ChangeNotifier {
     try {
       return await _transactionService.getTransactionsByUser(userId);
     } catch (e) {
-
       return [];
     }
   }
@@ -539,8 +553,61 @@ class AdminProvider with ChangeNotifier {
     try {
       return await _transactionService.getUserToOwnerTransactions(status: status);
     } catch (e) {
-
       return [];
     }
+  }
+
+  // ========== WITHDRAWALS ==========
+
+  Future<void> fetchWithdrawals({String? status}) async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      _withdrawals = await _adminService.getWithdrawals(status: status);
+    } catch (e) {
+      _errorMessage = e.toString();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>> approveWithdrawal(int withdrawalId) async {
+    try {
+      final result = await _adminService.approveWithdrawal(withdrawalId);
+      if (result['success'] == true) {
+        await fetchWithdrawals();
+        notifyListeners();
+      }
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> rejectWithdrawal(int withdrawalId, {String? reason}) async {
+    try {
+      final result = await _adminService.rejectWithdrawal(withdrawalId, reason: reason);
+      if (result['success'] == true) {
+        await fetchWithdrawals();
+        notifyListeners();
+      }
+      return result;
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  // ========== UTILITIES ==========
+
+  void clearError() {
+    _errorMessage = null;
+    notifyListeners();
   }
 }

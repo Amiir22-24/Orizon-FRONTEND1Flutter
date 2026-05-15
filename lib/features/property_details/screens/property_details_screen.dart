@@ -9,6 +9,7 @@ import '../../../core/providers/favorite_provider.dart';
 import '../../../core/providers/contract_provider.dart';
 import '../../../core/providers/chat_provider.dart';
 import '../../../core/providers/auth_provider.dart';
+import '../../../core/providers/occupancy_request_provider.dart';
 import '../../../core/services/chat_service.dart';
 import '../../../core/services/property_service.dart';
 import '../widgets/property_gallery.dart';
@@ -35,9 +36,12 @@ class PropertyDetailsScreen extends StatefulWidget {
 class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
   final PropertyService _propertyService = PropertyService();
   bool _isLoadingChat = false;
+  Property? _currentProperty;
+  bool _isLoadingDetails = false;
+  bool _isSubmittingRequest = false;
 
   // Get effective property (with fallback to empty property if null)
-  Property get _effectiveProperty => widget.property ?? Property(
+  Property get _effectiveProperty => _currentProperty ?? widget.property ?? Property(
     id: 0,
     title: '',
     description: '',
@@ -66,9 +70,42 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
   @override
   void initState() {
     super.initState();
+    _currentProperty = widget.property;
+    
+    // Si l'objet property est incomplet (ex: venant d'une recherche), on récupère les détails complets
+    if (_currentProperty != null && (_currentProperty!.ownerId == 0 || _currentProperty!.description.isEmpty)) {
+      _fetchFullDetails();
+    }
+    
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<ContractProvider>().fetchContracts();
     });
+  }
+
+  Future<void> _fetchFullDetails() async {
+    if (_isLoadingDetails) return;
+    setState(() => _isLoadingDetails = true);
+    final propertyId = _effectiveProperty.id;
+    debugPrint('[DEBUG] Fetching full details for property $propertyId...');
+    
+    try {
+      final fullProperty = await _propertyService.getPropertyById(propertyId);
+      if (fullProperty != null && mounted) {
+        debugPrint('[DEBUG] Details loaded! OwnerID: ${fullProperty.ownerId}, AgentID: ${fullProperty.agentId}');
+        setState(() {
+          _currentProperty = fullProperty;
+          _isLoadingDetails = false;
+        });
+      } else {
+        debugPrint('[DEBUG] Fetch returned null for property $propertyId');
+        setState(() => _isLoadingDetails = false);
+      }
+    } catch (e) {
+      debugPrint('[DEBUG] Error fetching details: $e');
+      if (mounted) {
+        setState(() => _isLoadingDetails = false);
+      }
+    }
   }
 
   @override
@@ -132,7 +169,10 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                PropertyInfo(property: property),
+                PropertyInfo(
+                  property: property,
+                  showOwnerContact: !(!isAdmin && !isOwner && !isAgent),
+                ),
                 const Divider(),
                 PropertyFeatures(property: property),
                 const Divider(),
@@ -396,7 +436,9 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      ownerName ?? 'Non spécifié',
+                      property.ownerFirstName != null && property.ownerLastName != null
+                          ? '${property.ownerFirstName} ${property.ownerLastName}'
+                          : (property.ownerName ?? 'Non spécifié'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -413,14 +455,28 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                   ],
                 ),
               ),
+              // Call Owner Button
+              if (property.ownerPhone != null && property.ownerPhone!.isNotEmpty)
+                IconButton(
+                  onPressed: () => launchUrl(Uri.parse('tel:${property.ownerPhone}')),
+                  icon: const Icon(Icons.phone, color: Colors.green),
+                  tooltip: 'Appeler le propriétaire',
+                ),
               // View Profile Button
               ElevatedButton.icon(
                 onPressed: () {
                   // Show owner info in dialog
-                  _showOwnerInfoDialog(context, ownerName, property.ownerMatricule);
+                  _showOwnerInfoDialog(
+                    context, 
+                    property.ownerFirstName, 
+                    property.ownerLastName, 
+                    property.ownerName, 
+                    property.ownerMatricule, 
+                    property.ownerPhone
+                  );
                 },
                 icon: const Icon(Icons.visibility, size: 16),
-                label: const Text('Voir le profil'),
+                label: const Text('Profil'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.blue,
                   foregroundColor: Colors.white,
@@ -479,13 +535,37 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
       );
     }
     
+    final isClient = !isAdmin && !isOwner && !isAgent;
+    
     return Row(
       children: [
-        // Consulter button - opens chat with creator
+        // Consulter button - opens chat with creator OR trigger occupancy request for client
         Expanded(
           child: ElevatedButton.icon(
-            onPressed: _isLoadingChat ? null : () => _startChatWithCreator(context),
-            icon: _isLoadingChat
+            onPressed: (_isLoadingChat || _isLoadingDetails) ? null : () {
+              if (isClient) {
+                // Si on n'a toujours pas d'ID propriétaire, on retente un fetch avant
+                if (_effectiveProperty.ownerId == 0) {
+                  _fetchFullDetails().then((_) {
+                    if (_effectiveProperty.ownerId != 0) {
+                      _showClientOccupancyDialog(context);
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Impossible de récupérer les infos du propriétaire. Veuillez réessayer.'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  });
+                } else {
+                  _showClientOccupancyDialog(context);
+                }
+              } else {
+                _startChatWithCreator(context);
+              }
+            },
+            icon: (_isLoadingChat || _isLoadingDetails)
                 ? const SizedBox(
                     width: 18,
                     height: 18,
@@ -495,23 +575,9 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                     ),
                   )
                 : const Icon(Icons.chat, color: Colors.white),
-            label: const Text('Consulter'),
+            label: Text(_isLoadingDetails ? 'Chargement...' : (isClient ? 'Occuper la propriété' : 'Consulter')),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF1E88E5),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        // WhatsApp button
-        Expanded(
-          child: ElevatedButton.icon(
-            onPressed: () => _openWhatsApp(context),
-            icon: const Icon(Icons.chat_bubble, color: Colors.white),
-            label: const Text('WhatsApp'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF25D366),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
@@ -521,38 +587,6 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
     );
   }
 
-  void _openWhatsApp(BuildContext context) async {
-    final property = _effectiveProperty;
-    const phoneNumber = '22897289645';
-    final message = 'Bonjour, je suis intéressé par cette propriété: ${property.title}';
-    final Uri whatsappUri = Uri.parse(
-      'https://wa.me/$phoneNumber?text=${Uri.encodeComponent(message)}'
-    );
-
-    try {
-      if (await canLaunchUrl(whatsappUri)) {
-        await launchUrl(whatsappUri, mode: LaunchMode.externalApplication);
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Impossible d\'ouvrir WhatsApp'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erreur: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
 
   Future<void> _startChatWithCreator(BuildContext context) async {
     final authProvider = context.read<AuthProvider>();
@@ -630,17 +664,169 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
     );
   }
 
+  Future<void> _showClientOccupancyDialog(BuildContext context) async {
+    final ImagePicker picker = ImagePicker();
+    XFile? pickedFile;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: const Text('Demande d\'occupation'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Veuillez télécharger le contrat signé pour finaliser l\'occupation de cette propriété.',
+                ),
+                const SizedBox(height: 16),
+                if (pickedFile != null)
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.green[100],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle, color: Colors.green),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Fichier: ${pickedFile!.name}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    final XFile? file = await picker.pickImage(
+                      source: ImageSource.gallery,
+                    );
+                    if (file != null) {
+                      setState(() {
+                        pickedFile = file;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.file_upload),
+                  label: const Text('Choisir un contrat'),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Annuler'),
+              ),
+              if (_isSubmittingRequest)
+                const Center(child: Padding(padding: EdgeInsets.all(8.0), child: CircularProgressIndicator())),
+              if (!_isSubmittingRequest)
+                ElevatedButton(
+                  onPressed: pickedFile == null
+                      ? null
+                      : () async {
+                          // Keep dialog open during submission for better feedback
+                          setState(() => _isSubmittingRequest = true);
+                          final success = await _processClientOccupancyRequest(context, pickedFile);
+                          if (mounted) {
+                            setState(() => _isSubmittingRequest = false);
+                            if (success) {
+                              Navigator.pop(context); // Close dialog on success
+                              _showSuccessDialog(context);
+                            }
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E88E5),
+                  ),
+                  child: const Text('Envoyer la demande', style: TextStyle(color: Colors.white)),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<bool> _processClientOccupancyRequest(BuildContext context, XFile? contractFile) async {
+    final authProvider = context.read<AuthProvider>();
+    final requestProvider = context.read<OccupancyRequestProvider>();
+    final property = _effectiveProperty;
+
+    try {
+      final success = await requestProvider.createOccupancyRequest({
+        'property_id': property.id,
+        'client_id': authProvider.user?.id ?? 0,
+        'agent_id': property.agentId,
+        'owner_id': property.ownerId,
+        'message': 'Demande d\'occupation soumise par le client.',
+        'contract_file': contractFile,
+      });
+
+      if (!success && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(requestProvider.errorMessage ?? 'Erreur lors de la soumission.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return success;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Erreur: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return false;
+    }
+  }
+
+  void _showSuccessDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.green),
+            SizedBox(width: 8),
+            Text('Félicitations !'),
+          ],
+        ),
+        content: const Text(
+          'Votre demande d\'occupation a été envoyée avec succès.\n\n'
+          'Un agent va examiner votre dossier et vous contactera prochainement.',
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+            child: const Text('Parfait', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showContractUploadDialog(BuildContext context) async {
     final ImagePicker picker = ImagePicker();
     XFile? pickedFile;
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Télécharger le contrat'),
-        content: StatefulBuilder(
-          builder: (context, setState) {
-            return Column(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: const Text('Télécharger le contrat'),
+            content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (pickedFile != null)
@@ -666,11 +852,13 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
                   onPressed: () async {
-                    pickedFile = await picker.pickImage(
+                    final XFile? file = await picker.pickImage(
                       source: ImageSource.gallery,
                     );
-                    if (pickedFile != null) {
-                      setState(() {});
+                    if (file != null) {
+                      setState(() {
+                        pickedFile = file;
+                      });
                     }
                   },
                   icon: const Icon(Icons.file_upload),
@@ -685,24 +873,24 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                     ),
                   ),
               ],
-            );
-          },
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: pickedFile == null
-                ? null
-                : () async {
-                    Navigator.pop(context);
-                    await _processOccupation(context, pickedFile!.path);
-                  },
-            child: const Text('Confirmer'),
-          ),
-        ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Annuler'),
+              ),
+              ElevatedButton(
+                onPressed: pickedFile == null
+                    ? null
+                    : () async {
+                        Navigator.pop(context);
+                        await _processOccupation(context, pickedFile!.path);
+                      },
+                child: const Text('Confirmer'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -769,15 +957,26 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
   }
 
   /// Show owner information in a dialog
-  void _showOwnerInfoDialog(BuildContext context, String? ownerName, String? ownerMatricule) {
+  void _showOwnerInfoDialog(
+    BuildContext context, 
+    String? firstName, 
+    String? lastName, 
+    String? fallbackName,
+    String? ownerMatricule, 
+    String? ownerPhone
+  ) {
+    final String displayName = (firstName != null && lastName != null)
+        ? '$firstName $lastName'
+        : (fallbackName ?? 'Non spécifié');
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Row(
+        title: const Row(
           children: [
-            const Icon(Icons.person, color: Colors.blue),
-            const SizedBox(width: 8),
-            const Text('Profil du Propriétaire'),
+            Icon(Icons.person, color: Colors.blue),
+            SizedBox(width: 8),
+            Text('Profil du Propriétaire'),
           ],
         ),
         content: Column(
@@ -788,9 +987,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
               radius: 40,
               backgroundColor: Colors.blue[200],
               child: Text(
-                ownerName != null && ownerName.isNotEmpty
-                    ? '${ownerName.split(' ')[0][0]}${ownerName.split(' ').length > 1 ? ownerName.split(' ')[1][0] : ''}'
-                    : '?',
+                displayName.isNotEmpty ? displayName[0] : '?',
                 style: TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
@@ -801,7 +998,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
             const SizedBox(height: 16),
             // Name
             Text(
-              ownerName ?? 'Non spécifié',
+              displayName,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -809,7 +1006,7 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
             ),
             const SizedBox(height: 8),
             // Matricule
-            if (ownerMatricule != null && ownerMatricule.isNotEmpty)
+            if (ownerMatricule != null && ownerMatricule.isNotEmpty) ...[
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
@@ -825,6 +1022,31 @@ class _PropertyDetailsScreenState extends State<PropertyDetailsScreen> {
                       'Matricule: $ownerMatricule',
                       style: const TextStyle(
                         color: Colors.orange,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            // Phone
+            if (ownerPhone != null && ownerPhone.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.green.withValues(alpha: 0.1 * 255),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.phone, size: 16, color: Colors.green),
+                    const SizedBox(width: 8),
+                    Text(
+                      ownerPhone,
+                      style: const TextStyle(
+                        color: Colors.green,
                         fontWeight: FontWeight.w500,
                       ),
                     ),

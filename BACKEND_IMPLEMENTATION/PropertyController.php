@@ -98,15 +98,22 @@ class PropertyController extends Controller
         $validator = Validator::make($request->all(), [
             'title' => 'required|string|max:255',
             'description' => 'required|string',
-            'property_type' => 'required|in:apartment,house,villa,studio,bureau,land,commercial,garage',
+            'catalog_type' => 'required|in:residential,commercial,project', // Ajout requis
+            'property_type' => 'required|in:apartment,appartment,house,villa,studio,bureau,land,commercial,local_commercial,garage,duplex',
             'operation_type' => 'required|in:rent,sale,lease,reservation',
             'price' => 'required|numeric|min:0',
+            'currency' => 'nullable|string|max:10',
+            'condition' => 'nullable|string|in:new,good,average,to_renovate',
             'address' => 'required|string',
             'city' => 'required|string',
+            'region' => 'nullable|string',
+            'neighborhood' => 'nullable|string',
+            'latitude' => 'nullable|numeric',
+            'longitude' => 'nullable|numeric',
             'bedrooms' => 'sometimes|integer|min:0',
             'bathrooms' => 'sometimes|integer|min:0',
             'surface_area' => 'sometimes|numeric|min:0',
-'amenities' => 'sometimes|array',
+            'amenities' => 'sometimes|array',
             'owner_matricule' => 'nullable|string',
         ]);
 
@@ -123,7 +130,7 @@ class PropertyController extends Controller
 
         $user = $request->user();
         $owner_id = $user->id;
-        $owner_name = $user->name;
+        $owner_name = $user->full_name; // Utilisation de l'accessor full_name au lieu de name
 
         if (!empty($validated['owner_matricule'])) {
             $owner = User::where('matricule', $validated['owner_matricule'])->first();
@@ -142,26 +149,29 @@ class PropertyController extends Controller
                 ], 403);
             }
             $owner_id = $owner->id;
-            $owner_name = $owner->name;
+            $owner_name = $owner->full_name; // Fix: full_name au lieu de name
         }
 
         // Création avec status = 'validated' (VALIDATION AUTOMATIQUE)
         $property = Property::create([
             'title' => $validated['title'],
             'description' => $validated['description'],
+            'catalog_type' => $validated['catalog_type'], // Fix: Champ obligatoire manquant
             'property_type' => $validated['property_type'],
             'operation_type' => $validated['operation_type'],
             'price' => $validated['price'],
-            'currency' => 'XOF',
+            'currency' => $validated['currency'] ?? 'XOF',
             'condition' => $validated['condition'] ?? 'good',
             'address' => $validated['address'],
             'city' => $validated['city'],
             'region' => $validated['region'] ?? '',
             'neighborhood' => $validated['neighborhood'] ?? null,
+            'latitude' => $validated['latitude'] ?? null,
+            'longitude' => $validated['longitude'] ?? null,
             'bedrooms' => $validated['bedrooms'] ?? 0,
             'bathrooms' => $validated['bathrooms'] ?? 0,
             'surface_area' => $validated['surface_area'] ?? 0,
-'amenities' => $validated['amenities'] ?? [],
+            'amenities' => $validated['amenities'] ?? [],
             'owner_id' => $owner_id,
             'owner_name' => $owner_name,
             'agent_id' => $user->is_agent ? $user->id : null,
@@ -178,11 +188,11 @@ class PropertyController extends Controller
                 'user_id' => $admin->id,
                 'type' => 'new_property_created',
                 'title' => 'Nouvelle propriété créée',
-                'message' => "{$request->user()->name} a créé \"{$property->title}\"",
+                'message' => "{$user->full_name} a créé \"{$property->title}\"",
                 'data' => [
                     'property_id' => $property->id,
                     'property_title' => $property->title,
-                    'owner_name' => $request->user()->name,
+                    'owner_name' => $owner_name,
                 ],
                 'action_route' => "/admin/properties/{$property->id}",
                 'is_read' => false,
@@ -278,6 +288,49 @@ class PropertyController extends Controller
         return response()->json([
             'success' => true,
             'data' => $properties,
+        ]);
+    }
+
+    /**
+     * Marquer une propriété comme occupée
+     */
+    public function occupy(Request $request, $id)
+    {
+        $property = Property::findOrFail($id);
+        $user = $request->user();
+
+        // Validation simple
+        $validator = Validator::make($request->all(), [
+            'client_id' => 'required|exists:users,id',
+            'contract_url' => 'nullable|string',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json(['success' => false, 'errors' => $validator->errors()], 422);
+        }
+
+        // Vérifier les permissions
+        if (!$user->is_admin && 
+            $property->owner_id !== $user->id && 
+            $property->agent_id !== $user->id) {
+            return response()->json(['success' => false, 'message' => 'Non autorisé'], 403);
+        }
+
+        $property->update([
+            'is_available' => false,
+            'status' => 'occupied',
+            'current_occupant_id' => $request->client_id,
+        ]);
+
+        // Optionnel: Créer un enregistrement dans OccupancyRequest ou Contract si nécessaire
+        // Pour l'instant on se contente de mettre à jour la propriété pour satisfaire le frontend
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Propriété marquée comme occupée',
+            'data' => $property
         ]);
     }
 

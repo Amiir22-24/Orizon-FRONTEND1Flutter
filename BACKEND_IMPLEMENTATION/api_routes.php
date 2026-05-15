@@ -23,22 +23,22 @@ Route::middleware(['auth:api'])->group(function () {
         Route::post('/{id}/inquiry', 'PropertyController@createInquiry');
     });
 
-    // ADMIN PROPERTY ROUTES (Admin uniquement)
+    // ADMIN PROPERTY ROUTES
     Route::prefix('admin/properties')->middleware(['admin'])->group(function () {
         Route::get('/', 'AdminController@getAllProperties');
+        Route::get('/all', 'AdminController@getAllProperties');
+        Route::get('/new', 'AdminController@getNewProperties'); // Aligné avec AdminService
+        Route::get('/rejected', 'AdminController@getRejectedProperties'); // Aligné avec AdminService
         Route::get('/{id}', 'AdminController@getPropertyDetail');
         Route::post('/{id}/reject', 'AdminController@rejectProperty');
-        Route::get('/new/list', 'AdminController@getNewProperties');
-        Route::get('/rejected/list', 'AdminController@getRejectedProperties');
         Route::get('/dashboard/stats', 'AdminController@dashboard');
         Route::get('/notifications', 'AdminController@getPropertyNotifications');
     });
 
-    // AUTH ROUTES
+    // AUTH ROUTES (Protected)
     Route::prefix('auth')->group(function () {
         Route::get('/user', 'AuthController@me');
         Route::post('/logout', 'AuthController@logout');
-        Route::post('/refresh', 'AuthController@refreshToken');
         Route::put('/profile', 'AuthController@updateProfile');
         Route::post('/change-password', 'AuthController@changePassword');
     });
@@ -56,13 +56,16 @@ Route::middleware(['auth:api'])->group(function () {
         Route::put('/{id}', 'UserController@update');
     });
 
-    // ADMIN VALIDATION ROUTES
+    // ADMIN ROUTES
     Route::prefix('admin')->middleware(['admin'])->group(function () {
-        Route::get('/pending-validations', 'AdminController@getPendingValidations');
-        Route::post('/agents/{id}/validate', 'AdminController@validateAgent');
-        Route::post('/agents/{id}/reject', 'AdminController@rejectAgent');
-        Route::post('/owners/{id}/validate', 'AdminController@validateOwner');
-        Route::post('/owners/{id}/reject', 'AdminController@rejectOwner');
+        Route::get('/agents', 'AdminController@getAgents');
+        Route::post('/agents', 'AdminController@createAgent'); // Ajouté pour correspondre à AdminService
+        Route::get('/owners', 'AdminController@getOwners');
+        Route::post('/owners', 'AdminController@createOwner'); // Ajouté pour correspondre à AdminService
+        Route::get('/users', 'AdminController@getUsers');
+        Route::get('/dashboard/stats', 'AdminController@dashboardStats');
+        Route::get('/transactions/pending', 'AdminController@getPendingTransactions');
+        Route::get('/transactions/stats', 'AdminController@getTransactionStats');
         Route::get('/withdrawals', 'AdminController@getWithdrawals');
         Route::post('/withdrawals/{id}/approve', 'AdminController@approveWithdrawal');
         Route::post('/withdrawals/{id}/reject', 'AdminController@rejectWithdrawal');
@@ -71,10 +74,11 @@ Route::middleware(['auth:api'])->group(function () {
     // CHAT ROUTES
     Route::prefix('conversations')->group(function () {
         Route::get('/', 'ChatController@index');
+        Route::get('/admin', 'ChatController@all')->middleware(['admin']); // Route Admin
         Route::post('/', 'ChatController@store');
         Route::get('/{id}', 'ChatController@show');
         Route::post('/{id}/messages', 'ChatController@sendMessage');
-        Route::get('/{id}/messages', 'ChatController@getMessages');
+        Route::get('/{id}/messages', 'ChatController@messages'); // Corrigé (getMessages -> messages)
     });
 
     // NOTIFICATION ROUTES
@@ -102,6 +106,24 @@ Route::middleware(['auth:api'])->group(function () {
         Route::post('/{id}/renew', 'SubscriptionController@renew');
     });
 
+    // OCCUPANCY REQUEST ROUTES
+    Route::prefix('occupancy-requests')->group(function () {
+        Route::get('/', 'OccupancyController@index');
+        Route::post('/', 'OccupancyController@storeRequest');
+        Route::get('/{id}', 'OccupancyController@show');
+        Route::post('/{id}/agent-approve', 'OccupancyController@agentApprove');
+        Route::post('/{id}/agent-reject', 'OccupancyController@agentReject');
+        Route::post('/{id}/owner-approve', 'OccupancyController@ownerApprove');
+        Route::post('/{id}/owner-reject', 'OccupancyController@ownerReject');
+        Route::post('/{id}/cancel', 'OccupancyController@cancel');
+    });
+
+    // ROLE SPECIFIC OCCUPANCY ROUTES
+    Route::get('/client/occupancy-requests', 'OccupancyController@index');
+    Route::get('/agent/occupancy-requests/pending', 'OccupancyController@agentPendingIndex');
+    Route::get('/owner/occupancy-requests/pending', 'OccupancyController@ownerPendingIndex');
+    Route::post('/properties/{id}/release', 'OccupancyController@cancel');
+
     // CONTRACT ROUTES
     Route::prefix('contracts')->group(function () {
         Route::get('/', 'ContractController@index');
@@ -122,4 +144,5 @@ Route::middleware(['auth:api'])->group(function () {
 // AUTH PUBLICS
 Route::post('/auth/login', 'AuthController@login');
 Route::post('/auth/register', 'AuthController@register');
+Route::post('/auth/refresh', 'AuthController@refreshToken');
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'core/providers/auth_provider.dart';
 import 'core/providers/property_provider.dart';
@@ -11,6 +12,8 @@ import 'core/providers/agent_provider.dart';
 import 'core/providers/admin_provider.dart';
 import 'core/providers/chat_provider.dart';
 import 'core/providers/payment_provider.dart';
+import 'core/providers/occupancy_request_provider.dart';
+import 'core/services/notification_polling_scope.dart';
 import 'core/services/api_service.dart';
 import 'core/models/property.dart';
 import 'core/models/user.dart';
@@ -52,6 +55,7 @@ import 'features/client/screens/client_payments_screen.dart';
 import 'features/client/screens/client_payment_stripe_screen.dart';
 
 // Owner screens
+import 'features/owner/screens/register_owner_screen.dart';
 import 'features/owner/screens/owner_dashboard_screen.dart';
 import 'features/owner/screens/owner_properties_screen.dart';
 import 'features/owner/screens/owner_agents_screen.dart';
@@ -62,19 +66,17 @@ import 'features/owner/screens/owner_notifications_screen.dart';
 
 // Agent screens
 import 'features/agent/screens/agent_dashboard_screen.dart';
-import 'features/agent/screens/agent_commissions_screen.dart';
-import 'features/agent/screens/agent_territories_screen.dart';
-import 'features/agent/screens/agent_performance_screen.dart';
 import 'features/agent/screens/agent_properties_screen.dart';
-import 'features/agent/screens/register_owner_screen.dart';
+
 import 'features/agent/screens/agent_discussions_screen.dart';
 import 'features/agent/screens/agent_occupancy_requests_screen.dart';
 import 'features/agent/screens/agent_notifications_screen.dart';
 
+import 'features/agent/screens/agent_profile_screen.dart';
+
 // Admin screens
 import 'features/admin/screens/admin_dashboard_screen.dart';
 import 'features/admin/screens/admin_all_properties_screen.dart';
-import 'features/admin/screens/admin_validations_screen.dart';
 import 'features/admin/screens/admin_withdrawals_screen.dart';
 import 'features/admin/screens/admin_properties_screen.dart';
 import 'features/admin/screens/admin_users_screen.dart';
@@ -99,6 +101,10 @@ import 'features/notifications/screens/notifications_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ApiService.init();
+  
+  // Initialize date formatting for French locale
+  await initializeDateFormatting('fr_FR', null);
+  
   runApp(const MyApp());
 }
 
@@ -155,191 +161,196 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AdminProvider()),
         ChangeNotifierProvider(create: (_) => ChatProvider()),
         ChangeNotifierProvider(create: (_) => PaymentProvider()),
+        ChangeNotifierProvider(create: (_) => OccupancyRequestProvider()),
       ],
-      child: MaterialApp(
-        title: 'Orizon Immo',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          primaryColor: const Color(0xFF1E88E5), // Bleu primaire
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF1E88E5),
-            primary: const Color(0xFF1E88E5), // Bleu
-            secondary: const Color(0xFF4CAF50), // Vert comme couleur secondaire
-            surface: Colors.white, // Blanc pour surfaces
-            background: Colors.white, // Blanc pour arrière-plan
-            onPrimary: Colors.white, // Texte sur primaire (blanc)
-            onSecondary: Colors.white, // Texte sur secondaire (blanc)
-          ),
-          fontFamily: 'Roboto',
-          scaffoldBackgroundColor: Colors.white, // Blanc
-          appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF1E88E5), // Bleu
-            foregroundColor: Colors.white, // Blanc
-            elevation: 0,
-          ),
-          elevatedButtonTheme: ElevatedButtonThemeData(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1E88E5), // Bleu
+      child: NotificationPollingScope(
+        child: MaterialApp(
+          title: 'Orizon Immo',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            primaryColor: const Color(0xFF1E88E5), // Bleu primaire
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF1E88E5),
+              primary: const Color(0xFF1E88E5), // Bleu
+              secondary: const Color(0xFF4CAF50), // Vert comme couleur secondaire
+              surface: Colors.white, // Blanc pour surfaces
+              background: Colors.white, // Blanc pour arrière-plan
+              onPrimary: Colors.white, // Texte sur primaire (blanc)
+              onSecondary: Colors.white, // Texte sur secondaire (blanc)
+            ),
+            fontFamily: 'Roboto',
+            scaffoldBackgroundColor: Colors.white, // Blanc
+            appBarTheme: const AppBarTheme(
+              backgroundColor: Color(0xFF1E88E5), // Bleu
               foregroundColor: Colors.white, // Blanc
+              elevation: 0,
+            ),
+            elevatedButtonTheme: ElevatedButtonThemeData(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1E88E5), // Bleu
+                foregroundColor: Colors.white, // Blanc
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+            cardTheme: CardThemeData(
+              color: Colors.white, // Blanc
+              elevation: 2,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            inputDecorationTheme: InputDecorationTheme(
+              filled: true,
+              fillColor: Colors.grey[50], // Très léger gris pour contraste
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide.none,
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: Colors.grey[200]!), // Gris très clair
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: Color(0xFF1E88E5), width: 2), // Bleu
               ),
             ),
           ),
-          cardTheme: CardThemeData(
-            color: Colors.white, // Blanc
-            elevation: 2,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          inputDecorationTheme: InputDecorationTheme(
-            filled: true,
-            fillColor: Colors.grey[50], // Très léger gris pour contraste
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: Colors.grey[200]!), // Gris très clair
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF1E88E5), width: 2), // Bleu
-            ),
-          ),
+          home: const SplashScreen(),
+          routes: {
+            // ========== AUTH ROUTES ==========
+            '/login': (context) => const LoginScreen(),
+            '/register': (context) => const RegisterScreen(),
+            '/forgot-password': (context) => const ForgotPasswordScreen(),
+            '/reset-password': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+              return ResetPasswordScreen(
+                email: args?['email'] ?? '',
+                token: args?['token'] ?? '',
+              );
+            },
+  
+            // ========== HOME & SEARCH ROUTES ==========
+            '/home': (context) => const HomeScreen(),
+            '/search': (context) => const SearchScreen(),
+  
+            // ========== PROPERTY ROUTES ==========
+            '/property/create': (context) => CreatePropertyScreen(),
+            '/property/create/stepper': (context) => const CreatePropertyStepperScreen(),
+            '/property/details': (context) => _buildPropertyDetailsScreen(context),
+  
+            // ========== CLIENT ROUTES ==========
+            '/client/dashboard': (context) => const ClientDashboardScreen(),
+            '/client/favorites': (context) => const ClientFavoritesScreen(),
+            '/client/transactions': (context) => const ClientTransactionsScreen(),
+            '/client/receipts': (context) => const ClientReceiptsScreen(),
+            '/client/notifications': (context) => const ClientNotificationsScreen(),
+            '/client/help': (context) => const ClientHelpScreen(),
+            '/client/properties/filter': (context) => const ClientPropertiesFilterScreen(),
+            '/client/occupancy/detail': (context) {
+              final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+              final contract = args?['contract'];
+              return ClientOccupancyDetailScreen(contract: contract);
+            },
+            '/client/payments': (context) => const ClientPaymentsScreen(),
+            '/client/payment/stripe': (context) {
+              final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+              return ClientPaymentStripeScreen(
+                amount: args?['amount'] ?? 0,
+                paymentType: args?['paymentType'] ?? 'monthly_rent',
+                contract: args?['contract'],
+              );
+            },
+  
+            // ========== OWNER ROUTES ==========
+            '/owner/register': (context) => const RegisterOwnerScreen(),
+            '/owner/dashboard': (context) => const OwnerDashboardScreen(),
+            '/owner/properties': (context) => const OwnerPropertiesScreen(),
+            '/owner/agents': (context) => const OwnerAgentsScreen(),
+            '/owner/occupants': (context) => const OwnerOccupantsScreen(),
+            '/owner/transactions': (context) => const OwnerTransactionsScreen(),
+            '/owner/chat': (context) => const OwnerChatListScreen(),
+            '/owner/notifications': (context) => const OwnerNotificationsScreen(),
+  
+            // ========== AGENT ROUTES ==========
+            '/agent/dashboard': (context) => const AgentDashboardScreen(),
+            '/agent/properties': (context) => const AgentPropertiesScreen(),
+            '/agent/register-owner': (context) => const RegisterOwnerScreen(),
+            '/agent/properties/create/with-owner': (context) => const CreatePropertyWithOwnerScreen(),
+  '/agent/discussions': (context) => const AgentDiscussionsScreen(),
+            '/agent/occupancy-requests': (context) => const AgentOccupancyRequestsScreen(),
+            '/agent/notifications': (context) => const AgentNotificationsScreen(),
+            '/agent/profile': (context) => AgentProfileScreen(),
+  
+            // ========== ADMIN ROUTES ==========
+            '/admin/dashboard': (context) => const AdminDashboardScreen(),
+            '/admin/agents': (context) => const AdminUsersScreen(initialIndex: 2),
+            '/admin/owners': (context) => const AdminUsersScreen(initialIndex: 3),
+            '/admin/users': (context) => const AdminUsersScreen(),
+            '/admin/all-properties': (context) => const AdminAllPropertiesScreen(),
+            '/admin/properties': (context) => const AdminPropertiesScreen(),
+            '/admin/withdrawals': (context) => const AdminWithdrawalsScreen(),
+            '/admin/pending-validations': (context) => const AdminAllPropertiesScreen(),
+            '/admin/transactions': (context) => const AdminTransactionsScreen(),
+            '/admin/transaction/:id': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+              return AdminTransactionDetailScreen(transaction: args?['transaction']);
+            },
+            '/admin/contracts': (context) => const AdminContractsScreen(),
+            '/admin/contract/:id': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+              return AdminContractDetailScreen(contract: args?['contract']);
+            },
+            '/admin/conversations': (context) => const AdminAllConversationsScreen(),
+            '/admin/reports': (context) => const AdminReportsScreen(),
+            '/admin/report/user/:id': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+              return AdminUserReportScreen(userName: args?['userName'] ?? '', userType: args?['userType'] ?? '');
+            },
+            '/admin/activity': (context) => const AdminActivityFeedScreen(),
+            '/admin/user/detail': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+              final user = args?['user'];
+              if (user != null) {
+                return AdminUserDetailScreen(user: user);
+              }
+              // Fallback: create empty user if not provided
+              return AdminUserDetailScreen(user: User(
+                id: 0,
+                email: '',
+                userType: 'user',
+                role: 'user',
+                status: 'active',
+                createdAt: DateTime.now(),
+              ));
+            },
+            '/admin/conversations/search': (context) => const AdminConversationSearchScreen(),
+  
+            // ========== PROFILE & FAVORITES ROUTES ==========
+            '/profile': (context) => const ProfileScreen(),
+            '/favorites': (context) => const FavoritesScreen(),
+  
+            // ========== CHAT ROUTES ==========
+            '/chat/list': (context) => const ChatListScreen(),
+            '/chat/:id': (context) {
+              final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
+              return ChatDetailScreen(conversation: args?['conversation']);
+            },
+  
+            // ========== NOTIFICATION ROUTES ==========
+            '/notifications': (context) => const NotificationsScreen(),
+  
+            // ========== OCCUPANCY ROUTE ==========
+            '/occupancy': (context) {
+              final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+              final property = args?['property'] as Property?;
+              final fallbackProperty = property ?? _createEmptyProperty();
+              return OccupancyScreen(property: fallbackProperty);
+            },
+          },
         ),
-        home: const SplashScreen(),
-        routes: {
-          // ========== AUTH ROUTES ==========
-          '/login': (context) => const LoginScreen(),
-          '/register': (context) => const RegisterScreen(),
-          '/forgot-password': (context) => const ForgotPasswordScreen(),
-          '/reset-password': (context) {
-            final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-            return ResetPasswordScreen(token: args?['token'] ?? '');
-          },
-
-          // ========== HOME & SEARCH ROUTES ==========
-          '/home': (context) => const HomeScreen(),
-          '/search': (context) => const SearchScreen(),
-
-          // ========== PROPERTY ROUTES ==========
-          '/property/create': (context) => CreatePropertyScreen(),
-          '/property/create/stepper': (context) => const CreatePropertyStepperScreen(),
-          '/property/details': (context) => _buildPropertyDetailsScreen(context),
-
-          // ========== CLIENT ROUTES ==========
-          '/client/dashboard': (context) => const ClientDashboardScreen(),
-          '/client/favorites': (context) => const ClientFavoritesScreen(),
-          '/client/transactions': (context) => const ClientTransactionsScreen(),
-          '/client/receipts': (context) => const ClientReceiptsScreen(),
-          '/client/notifications': (context) => const ClientNotificationsScreen(),
-          '/client/help': (context) => const ClientHelpScreen(),
-          '/client/properties/filter': (context) => const ClientPropertiesFilterScreen(),
-          '/client/occupancy/detail': (context) {
-            final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-            final contract = args?['contract'];
-            return ClientOccupancyDetailScreen(contract: contract);
-          },
-          '/client/payments': (context) => const ClientPaymentsScreen(),
-          '/client/payment/stripe': (context) {
-            final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-            return ClientPaymentStripeScreen(
-              amount: args?['amount'] ?? 0,
-              paymentType: args?['paymentType'] ?? 'monthly_rent',
-              contract: args?['contract'],
-            );
-          },
-
-          // ========== OWNER ROUTES ==========
-          '/owner/dashboard': (context) => const OwnerDashboardScreen(),
-          '/owner/properties': (context) => const OwnerPropertiesScreen(),
-          '/owner/agents': (context) => const OwnerAgentsScreen(),
-          '/owner/occupants': (context) => const OwnerOccupantsScreen(),
-          '/owner/transactions': (context) => const OwnerTransactionsScreen(),
-          '/owner/chat': (context) => const OwnerChatListScreen(),
-          '/owner/notifications': (context) => const OwnerNotificationsScreen(),
-
-          // ========== AGENT ROUTES ==========
-          '/agent/dashboard': (context) => const AgentDashboardScreen(),
-          '/agent/commissions': (context) => const AgentCommissionsScreen(),
-          '/agent/territories': (context) => const AgentTerritoriesScreen(),
-          '/agent/performance': (context) => const AgentPerformanceScreen(),
-          '/agent/properties': (context) => const AgentPropertiesScreen(),
-          '/agent/register-owner': (context) => const RegisterOwnerScreen(),
-          '/agent/properties/create/with-owner': (context) => const CreatePropertyWithOwnerScreen(),
-'/agent/discussions': (context) => const AgentDiscussionsScreen(),
-          '/agent/occupancy-requests': (context) => const AgentOccupancyRequestsScreen(),
-          '/agent/notifications': (context) => const AgentNotificationsScreen(),
-
-          // ========== ADMIN ROUTES ==========
-          '/admin/dashboard': (context) => const AdminDashboardScreen(),
-          '/admin/agents': (context) => const AdminValidationsScreen(initialTab: 'agents'),
-          '/admin/owners': (context) => const AdminValidationsScreen(initialTab: 'owners'),
-          '/admin/users': (context) => const AdminUsersScreen(),
-          '/admin/all-properties': (context) => const AdminAllPropertiesScreen(),
-          '/admin/properties': (context) => const AdminPropertiesScreen(),
-          '/admin/withdrawals': (context) => const AdminWithdrawalsScreen(),
-          '/admin/pending-validations': (context) => const AdminValidationsScreen(initialTab: 'properties'),
-          '/admin/transactions': (context) => const AdminTransactionsScreen(),
-          '/admin/transaction/:id': (context) {
-            final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-            return AdminTransactionDetailScreen(transaction: args?['transaction']);
-          },
-          '/admin/contracts': (context) => const AdminContractsScreen(),
-          '/admin/contract/:id': (context) {
-            final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-            return AdminContractDetailScreen(contract: args?['contract']);
-          },
-          '/admin/conversations': (context) => const AdminAllConversationsScreen(),
-          '/admin/reports': (context) => const AdminReportsScreen(),
-          '/admin/report/user/:id': (context) {
-            final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-            return AdminUserReportScreen(userName: args?['userName'] ?? '', userType: args?['userType'] ?? '');
-          },
-          '/admin/activity': (context) => const AdminActivityFeedScreen(),
-          '/admin/user/detail': (context) {
-            final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-            final user = args?['user'];
-            if (user != null) {
-              return AdminUserDetailScreen(user: user);
-            }
-            // Fallback: create empty user if not provided
-            return AdminUserDetailScreen(user: User(
-              id: 0,
-              email: '',
-              userType: 'user',
-              role: 'user',
-              status: 'active',
-              createdAt: DateTime.now(),
-            ));
-          },
-          '/admin/conversations/search': (context) => const AdminConversationSearchScreen(),
-
-          // ========== PROFILE & FAVORITES ROUTES ==========
-          '/profile': (context) => const ProfileScreen(),
-          '/favorites': (context) => const FavoritesScreen(),
-
-          // ========== CHAT ROUTES ==========
-          '/chat/list': (context) => const ChatListScreen(),
-          '/chat/:id': (context) {
-            final args = ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>?;
-            return ChatDetailScreen(conversation: args?['conversation']);
-          },
-
-          // ========== NOTIFICATION ROUTES ==========
-          '/notifications': (context) => const NotificationsScreen(),
-
-          // ========== OCCUPANCY ROUTE ==========
-          '/occupancy': (context) {
-            final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-            final property = args?['property'] as Property?;
-            final fallbackProperty = property ?? _createEmptyProperty();
-            return OccupancyScreen(property: fallbackProperty);
-          },
-        },
       ),
     );
   }
